@@ -34,7 +34,8 @@ their shared checkouts:
   library. A packaged product links the static build so it ships no font-engine
   runtime it would have to bundle; the browser toolchain's Freetype port is used
   through the same target.
-- Fonts: resolved from the host at runtime (a system sans on desktop,
+- Fonts: resolved from the host at runtime (a system sans on desktop: Segoe UI,
+  Arial or Tahoma from the Windows directory's `Fonts` on Windows,
   `/system/fonts/Roboto-Regular.ttf` on Android); no font asset is bundled.
 
 ```cpp

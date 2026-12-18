@@ -15,9 +15,20 @@
 
 #include <SDL3/SDL.h>
 
+#if defined(_WIN32)
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#endif
+
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
 #include <fstream>
 #include <sstream>
 #include <vector>
@@ -244,6 +255,25 @@ bool read_file_bytes(const std::string &path, std::vector<Rml::byte> &bytes) {
 }
 
 std::string default_font_path() {
+#if defined(_WIN32)
+  // Shipped in <Windows directory>\Fonts by every Windows release since Vista.
+  static constexpr const wchar_t *kCandidates[] = {L"segoeui.ttf", L"arial.ttf", L"tahoma.ttf"};
+  std::wstring windows(MAX_PATH, L'\0');
+  const UINT length = GetWindowsDirectoryW(windows.data(), static_cast<UINT>(windows.size()));
+  if (length == 0 || length >= windows.size()) {
+    return {};
+  }
+  windows.resize(length);
+  const std::filesystem::path fonts = std::filesystem::path(windows) / L"Fonts";
+  for (const wchar_t *candidate : kCandidates) {
+    const std::filesystem::path font = fonts / candidate;
+    std::ifstream file(font, std::ios::binary);
+    if (file) {
+      return font.string();
+    }
+  }
+  return {};
+#else
   static constexpr const char *kCandidates[] = {
       "/system/fonts/Roboto-Regular.ttf",
       "/usr/share/fonts/dejavu/DejaVuSans.ttf",
@@ -262,6 +292,7 @@ std::string default_font_path() {
     }
   }
   return {};
+#endif
 }
 
 class ButtonListener final : public Rml::EventListener {
