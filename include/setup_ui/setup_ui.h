@@ -65,6 +65,12 @@ enum class Placement : std::uint8_t {
   Adopt,
 };
 
+// Recognises one selected file by what it holds instead of by its name. Returns
+// the key of the FileSpec it satisfies, or an empty string with the reason in
+// plain words, which the screen shows to the player.
+using Identifier =
+    std::function<std::string(const std::filesystem::path &path, std::string &reason)>;
+
 struct Config {
   std::string title;   // screen heading and window title
   std::string message; // one line under the heading
@@ -73,6 +79,10 @@ struct Config {
   std::vector<FileSpec> files;
   bool accepts_archive = false; // one bounded ZIP standing in for a named set
   Placement placement = Placement::Stage;
+  // When set, decides which requirement of a named set each selected file
+  // meets, whatever the file is called. Unset, the file name must equal
+  // FileSpec::name exactly.
+  Identifier identify = nullptr;
   // The button that asks the consumer's picker to open. A port needing one
   // selection says so ("Choose your game files"); the plural default suits a
   // named set.
@@ -126,11 +136,14 @@ public:
   Session(const Session &) = delete;
   Session &operator=(const Session &) = delete;
 
-  // Adds every selected file that matches a requirement by exact name, plus
+  // Adds every selected file that meets a requirement, by exact name or by the
+  // config's identify, plus
   // one archive when the config allows it; a config whose single FileSpec has
   // an empty name instead takes whatever one path was selected. Copies the
   // bytes into staging unless the config adopts the chosen location.
-  // Returns the count added; `error` names the first rejection.
+  // A set the validator refused is discarded first. Returns the count added;
+  // `error` names the first rejection, and while the set is incomplete
+  // message() carries the same words to the screen.
   std::size_t add_selected(const std::vector<std::filesystem::path> &paths, std::string &error);
 
   // Removes staged state so the player can choose again.
@@ -142,9 +155,11 @@ public:
   const Config &config() const;
   const std::vector<Entry> &entries() const;
   Status status() const;
-  const std::string &message() const;      // rejection or completion text
-  double progress() const;                 // 0..1 bytes staged for the current copy
-  void set_progress(double fraction);      // consumer copy progress (0..1)
+  const std::string &message() const; // rejection, what is missing, or completion text
+  // The last selection held a file that was refused, and the set is not complete.
+  bool selection_refused() const;
+  double progress() const;            // 0..1 bytes staged for the current copy
+  void set_progress(double fraction); // consumer copy progress (0..1)
   const std::string &staging_directory() const;
 
   // Removes the staging directories an earlier session left behind. A session
@@ -194,7 +209,8 @@ struct ViewOptions {
   SDL_Renderer *host_renderer = nullptr;
 };
 
-// The setup screen: an SDL3 window rendering a Session through RmlUi.
+// The setup screen: an SDL3 window rendering a Session through RmlUi. Files
+// dropped on the window go to Session::add_selected, as picked ones do.
 class View {
 public:
   View(Session &session, ViewOptions options);

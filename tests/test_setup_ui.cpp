@@ -67,19 +67,18 @@ void test_session_staging_and_validation(const std::filesystem::path &root) {
   std::vector<std::string> seen_names;
   setup_ui::SessionOptions options;
   options.staging_root = root / "staging";
-  setup_ui::Session session(
-      test_config(), options,
-      [&](const std::vector<setup_ui::StagedFile> &files) {
-        calls.fetch_add(1);
-        seen_names.clear();
-        for (const auto &file : files) {
-          seen_names.push_back(file.spec.name);
-          // The validator must receive staged, readable paths.
-          std::ifstream staged(file.path, std::ios::binary);
-          CHECK(static_cast<bool>(staged));
-        }
-        return std::string{};
-      });
+  setup_ui::Session session(test_config(), options,
+                            [&](const std::vector<setup_ui::StagedFile> &files) {
+                              calls.fetch_add(1);
+                              seen_names.clear();
+                              for (const auto &file : files) {
+                                seen_names.push_back(file.spec.name);
+                                // The validator must receive staged, readable paths.
+                                std::ifstream staged(file.path, std::ios::binary);
+                                CHECK(static_cast<bool>(staged));
+                              }
+                              return std::string{};
+                            });
 
   CHECK(session.entries().size() == 3);
   CHECK(!session.entries()[0].provided);
@@ -125,8 +124,9 @@ void test_partial_selection_names_what_is_missing(const std::filesystem::path &r
 
   setup_ui::SessionOptions options;
   options.staging_root = root / "staging";
-  setup_ui::Session session(test_config(), options,
-                            [](const std::vector<setup_ui::StagedFile> &) { return std::string{}; });
+  setup_ui::Session session(test_config(), options, [](const std::vector<setup_ui::StagedFile> &) {
+    return std::string{};
+  });
 
   std::string error;
   CHECK(session.add_selected({source_dir / "Disk.1"}, error) == 1);
@@ -138,6 +138,63 @@ void test_partial_selection_names_what_is_missing(const std::filesystem::path &r
   CHECK(session.status() == setup_ui::Status::Ready);
   CHECK(session.message().empty());
   CHECK(error.empty());
+}
+
+// A set recognised by content takes any file name, says on the screen why a
+// file was refused, and starts over after a refused set.
+void test_files_are_identified_by_content(const std::filesystem::path &root) {
+  const auto source_dir = root / "source";
+  std::filesystem::create_directories(source_dir);
+  write_file(source_dir / "first.img", "1");
+  write_file(source_dir / "second.img", "2");
+  write_file(source_dir / "third.img", "3");
+  write_file(source_dir / "notes.txt", "x");
+  write_file(source_dir / "SET.ZIP", "z");
+
+  setup_ui::Config config = test_config();
+  config.identify = [&](const std::filesystem::path &path, std::string &reason) {
+    std::ifstream file(path);
+    const char digit = static_cast<char>(file.get());
+    for (std::size_t index = 0; index < config.files.size(); ++index) {
+      if (digit == static_cast<char>('1' + index)) {
+        return config.files[index].key;
+      }
+    }
+    reason = path.filename().string() + " is not a disk";
+    return std::string{};
+  };
+  setup_ui::SessionOptions options;
+  options.staging_root = root / "staging";
+  std::string verdict = "refused";
+  std::vector<setup_ui::StagedFile> judged;
+  setup_ui::Session session(config, options, [&](const std::vector<setup_ui::StagedFile> &files) {
+    judged = files;
+    return verdict;
+  });
+
+  std::string error;
+  CHECK(session.add_selected({source_dir / "notes.txt"}, error) == 0);
+  CHECK(session.message() == "notes.txt is not a disk");
+  CHECK(session.selection_refused());
+  CHECK(error == session.message());
+  CHECK(session.add_selected({source_dir / "second.img", source_dir / "notes.txt"}, error) == 1);
+  CHECK(session.message() == "notes.txt is not a disk\nStill needed: Disk.1, Disk.3");
+  CHECK(session.entries()[1].provided);
+
+  // The capital extension is a ZIP too, and a refused one leaves no trace in
+  // the selection that follows it.
+  CHECK(session.add_selected({source_dir / "SET.ZIP"}, error) == 1);
+  session.validate_if_ready();
+  CHECK(session.status() == setup_ui::Status::Rejected);
+  verdict.clear();
+  CHECK(session.add_selected({source_dir / "third.img", source_dir / "first.img",
+                              source_dir / "second.img", source_dir / "notes.txt"},
+                             error) == 3);
+  CHECK(session.message().empty());
+  CHECK(!session.selection_refused());
+  session.validate_if_ready();
+  CHECK(session.status() == setup_ui::Status::Accepted);
+  CHECK(judged.size() == 3 && judged[0].path.filename() == "Disk.3" && !judged[0].is_archive);
 }
 
 void test_stale_staging_is_pruned(const std::filesystem::path &root) {
@@ -166,13 +223,12 @@ void test_session_rejection_keeps_rows(const std::filesystem::path &root) {
 
   setup_ui::SessionOptions options;
   options.staging_root = root / "staging";
-  setup_ui::Session session(test_config(), options,
-                            [](const std::vector<setup_ui::StagedFile> &) {
-                              return std::string{"Disk.1 does not match the supported identity"};
-                            });
+  setup_ui::Session session(test_config(), options, [](const std::vector<setup_ui::StagedFile> &) {
+    return std::string{"Disk.1 does not match the supported identity"};
+  });
   std::string error;
   CHECK(session.add_selected({source_dir / "Disk.1", source_dir / "Disk.2", source_dir / "Disk.3"},
-                            error) == 3);
+                             error) == 3);
   session.validate_if_ready();
   CHECK(session.status() == setup_ui::Status::Rejected);
   CHECK(session.message() == "Disk.1 does not match the supported identity");
@@ -380,8 +436,8 @@ void test_screen_is_responsive_on_a_phone_viewport(const std::filesystem::path &
     int bright = 0;
     for (int column = 0; column < width; ++column) {
       const std::uint32_t pixel = pixels[static_cast<std::size_t>(row) * width + column];
-      const std::uint32_t red = (pixel >> 16) & 0xFFU;
-      const std::uint32_t green = (pixel >> 8) & 0xFFU;
+      const std::uint32_t red = (pixel >> 16U) & 0xFFU;
+      const std::uint32_t green = (pixel >> 8U) & 0xFFU;
       const std::uint32_t blue = pixel & 0xFFU;
       if (red > 200U && green > 200U && blue > 200U) {
         ++bright;
@@ -429,6 +485,43 @@ void test_gamepad_buttons_raise_requests(const std::filesystem::path &root) {
   view.close();
 }
 
+// Files dropped on the window are taken as one selection, as if picked.
+void test_dropped_files_are_a_selection(const std::filesystem::path &root) {
+  std::filesystem::create_directories(root);
+  const std::string disk = (root / "Disk.2").string();
+  const std::string other = (root / "other.adf").string();
+  write_file(disk, "2");
+  write_file(other, "x");
+  setup_ui::SessionOptions options;
+  options.staging_root = root / "drop-staging";
+  setup_ui::Session session(test_config(), options, [](const std::vector<setup_ui::StagedFile> &) {
+    return std::string{};
+  });
+  setup_ui::ViewOptions view_options;
+  view_options.offscreen = true;
+  setup_ui::View view(session, view_options);
+  if (!view.open()) {
+    std::fprintf(stderr, "SKIP dropped files: %s\n", view.last_error().c_str());
+    return;
+  }
+  const auto send = [&](Uint32 type, const char *data) {
+    SDL_Event event{};
+    event.type = type;
+    event.drop.data = data;
+    view.handle_event(event);
+  };
+  send(SDL_EVENT_DROP_BEGIN, nullptr);
+  send(SDL_EVENT_DROP_FILE, other.c_str());
+  send(SDL_EVENT_DROP_FILE, disk.c_str());
+  CHECK(session.message().empty());
+  send(SDL_EVENT_DROP_COMPLETE, nullptr);
+  CHECK(session.entries()[1].provided);
+  CHECK(session.message() ==
+        "the selection contains a file that is not part of the set: other.adf\n"
+        "Still needed: Disk.1, Disk.3");
+  view.close();
+}
+
 } // namespace
 
 int main() {
@@ -439,10 +532,12 @@ int main() {
   test_one_selection_is_adopted_where_the_player_keeps_it(root / "adopt-case");
   test_one_selection_accepts_a_directory_and_replaces(root / "adopt-tree-case");
   test_partial_selection_names_what_is_missing(root / "partial-case");
+  test_files_are_identified_by_content(root / "identify-case");
   test_stale_staging_is_pruned(root / "stale-staging-case");
   test_screen_renders_geometry(root / "render-case");
   test_screen_is_responsive_on_a_phone_viewport(root / "phone-case");
   test_gamepad_buttons_raise_requests(root / "pad-case");
+  test_dropped_files_are_a_selection(root / "drop-case");
 
   std::error_code status;
   std::filesystem::remove_all(root, status);

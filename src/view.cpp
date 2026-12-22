@@ -348,6 +348,8 @@ struct View::Impl {
   bool owns_gamepads = false;
   // Gamepads this view opened; a hosted view reads the ones its consumer opened.
   std::vector<SDL_Gamepad *> gamepads;
+  // The files of a drop still being delivered.
+  std::vector<std::filesystem::path> dropped;
   bool hosted = false;
   bool running = false;
   bool rml_initialised = false;
@@ -416,7 +418,8 @@ struct View::Impl {
       chooser->SetProperty("visibility", accepted ? "hidden" : "visible");
     }
     if (status != nullptr) {
-      status->SetClass("rejected", session->status() == Status::Rejected);
+      status->SetClass("rejected",
+                       session->status() == Status::Rejected || session->selection_refused());
       status->SetClass("accepted", session->status() == Status::Accepted);
       status->SetInnerRML(lines(session->message()));
     }
@@ -483,8 +486,33 @@ struct View::Impl {
     }
   }
 
+  // Files dropped on the window are a choice like the picker's: the session
+  // takes them, and says on this screen why it refused one.
+  void take_dropped() {
+    std::vector<std::filesystem::path> chosen;
+    chosen.swap(dropped);
+    if (chosen.empty() || session->status() == Status::Accepted) {
+      return;
+    }
+    std::string refusal;
+    session->add_selected(chosen, refusal);
+  }
+
   void handle_event(const SDL_Event &event) {
     switch (event.type) {
+    case SDL_EVENT_DROP_BEGIN:
+      dropped.clear();
+      break;
+    case SDL_EVENT_DROP_FILE:
+      if (event.drop.data != nullptr) {
+        // SDL names files in UTF-8 on every platform.
+        const std::string_view name = event.drop.data;
+        dropped.emplace_back(std::u8string(name.begin(), name.end()));
+      }
+      break;
+    case SDL_EVENT_DROP_COMPLETE:
+      take_dropped();
+      break;
     case SDL_EVENT_QUIT:
     case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
       queue.push_back(Request{RequestKind::Cancel});
@@ -595,15 +623,15 @@ bool View::open() {
     // dependency on a display large enough to hold it.
     impl_->surface = SDL_CreateSurface(width, height, SDL_PIXELFORMAT_ARGB8888);
     if (impl_->surface == nullptr) {
-      impl_->error = std::string{"the offscreen setup surface could not be created: "} +
-                     SDL_GetError();
+      impl_->error =
+          std::string{"the offscreen setup surface could not be created: "} + SDL_GetError();
       close();
       return false;
     }
     impl_->renderer = SDL_CreateSoftwareRenderer(impl_->surface);
     if (impl_->renderer == nullptr) {
-      impl_->error = std::string{"the offscreen setup renderer could not be created: "} +
-                     SDL_GetError();
+      impl_->error =
+          std::string{"the offscreen setup renderer could not be created: "} + SDL_GetError();
       close();
       return false;
     }
@@ -619,10 +647,9 @@ bool View::open() {
       window_width = std::min(window_width, usable.w);
       window_height = std::min(window_height, usable.h);
     }
-    impl_->window =
-        SDL_CreateWindow(impl_->options.window_title.c_str(), window_width, window_height,
-                         SDL_WINDOW_HIGH_PIXEL_DENSITY |
-                             (impl_->options.resizable ? SDL_WINDOW_RESIZABLE : 0));
+    impl_->window = SDL_CreateWindow(
+        impl_->options.window_title.c_str(), window_width, window_height,
+        SDL_WINDOW_HIGH_PIXEL_DENSITY | (impl_->options.resizable ? SDL_WINDOW_RESIZABLE : 0));
     if (impl_->window == nullptr) {
       impl_->error = std::string{"the setup window could not be created: "} + SDL_GetError();
       close();
@@ -678,9 +705,9 @@ bool View::open() {
     close();
     return false;
   }
-  if (!Rml::LoadFontFace(Rml::Span<const Rml::byte>(impl_->font_data.data(), impl_->font_data.size()),
-                         "setup", Rml::Style::FontStyle::Normal, Rml::Style::FontWeight::Normal,
-                         true)) {
+  if (!Rml::LoadFontFace(
+          Rml::Span<const Rml::byte>(impl_->font_data.data(), impl_->font_data.size()), "setup",
+          Rml::Style::FontStyle::Normal, Rml::Style::FontWeight::Normal, true)) {
     impl_->error = "the UI font could not be loaded: " + font;
     close();
     return false;

@@ -7,9 +7,11 @@
 #include "setup_ui/setup_ui.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cstdio>
 #include <fstream>
 #include <random>
+#include <string_view>
 #include <system_error>
 
 namespace setup_ui {
@@ -28,6 +30,15 @@ std::string random_suffix() {
   return suffix;
 }
 
+bool is_zip_name(const std::string &name) {
+  static constexpr std::string_view kExtension = ".zip";
+  return name.size() > kExtension.size() &&
+         std::equal(kExtension.begin(), kExtension.end(), name.end() - kExtension.size(),
+                    [](char expected, char actual) {
+                      return expected == std::tolower(static_cast<unsigned char>(actual));
+                    });
+}
+
 } // namespace
 
 struct Session::Impl {
@@ -41,6 +52,7 @@ struct Session::Impl {
   std::string staging;
   double progress = 0.0;
   bool validated = false;
+  bool selection_refused = false;
 
   const FileSpec *spec_for_name(const std::string &name) const {
     for (const FileSpec &spec : config.files) {
@@ -49,6 +61,24 @@ struct Session::Impl {
       }
     }
     return nullptr;
+  }
+
+  // The requirement a selected file meets, or null with the reason.
+  const FileSpec *spec_for_file(const std::filesystem::path &path, std::string &reason) const {
+    if (!config.identify) {
+      const std::string name = path.filename().string();
+      const FileSpec *spec = spec_for_name(name);
+      if (spec == nullptr) {
+        reason = "the selection contains a file that is not part of the set: " + name;
+      }
+      return spec;
+    }
+    const std::string key = config.identify(path, reason);
+    const auto found =
+        std::find_if(config.files.begin(), config.files.end(), [&](const FileSpec &spec) {
+          return spec.key == key;
+        });
+    return found == config.files.end() ? nullptr : &*found;
   }
 
   // The single unnamed requirement, when the port asks for one selection it
@@ -129,7 +159,7 @@ struct Session::Impl {
     const std::string leaf = is_archive ? ("archive-" + random_suffix() + ".zip") : spec.name;
     const std::filesystem::path target = std::filesystem::path(staging) / leaf;
     std::filesystem::copy_file(source, target, std::filesystem::copy_options::overwrite_existing,
-                              status_code);
+                               status_code);
     if (status_code) {
       error = "the selected file could not be copied: " + status_code.message();
       return false;
@@ -142,8 +172,9 @@ struct Session::Impl {
     const std::size_t required = config.files.size();
     std::size_t provided = 0;
     // An archive stands in for the complete set.
-    if (std::any_of(staged.begin(), staged.end(),
-                    [](const StagedFile &file) { return file.is_archive; })) {
+    if (std::any_of(staged.begin(), staged.end(), [](const StagedFile &file) {
+          return file.is_archive;
+        })) {
       provided = required;
     } else {
       for (const Entry &entry : entries) {
@@ -210,9 +241,13 @@ Session::~Session() {
 std::size_t Session::add_selected(const std::vector<std::filesystem::path> &paths,
                                   std::string &error) {
   error.clear();
+  impl_->selection_refused = false;
   if (paths.empty()) {
     error = "no files were selected";
     return 0;
+  }
+  if (impl_->status == Status::Rejected) {
+    reset();
   }
   if (!impl_->ensure_staging()) {
     error = impl_->message;
@@ -238,12 +273,11 @@ std::size_t Session::add_selected(const std::vector<std::filesystem::path> &path
     impl_->refresh_ready();
     return 1;
   }
-  // One archive replaces the whole set; otherwise every selection must match a
-  // requirement by exact name.
+  // One archive replaces the whole set; otherwise every selection must meet a
+  // requirement.
   if (impl_->config.accepts_archive && paths.size() == 1) {
     const std::string name = paths.front().filename().string();
-    const bool archive = name.size() > 4 && name.compare(name.size() - 4, 4, ".zip") == 0;
-    if (archive) {
+    if (is_zip_name(name)) {
       reset();
       if (!impl_->ensure_staging()) {
         error = impl_->message;
@@ -260,11 +294,11 @@ std::size_t Session::add_selected(const std::vector<std::filesystem::path> &path
   }
   std::size_t added = 0;
   for (const std::filesystem::path &path : paths) {
-    const std::string name = path.filename().string();
-    const FileSpec *spec = impl_->spec_for_name(name);
+    std::string reason;
+    const FileSpec *spec = impl_->spec_for_file(path, reason);
     if (spec == nullptr) {
       if (error.empty()) {
-        error = "the selection contains a file that is not part of the set: " + name;
+        error = std::move(reason);
       }
       continue;
     }
@@ -285,14 +319,14 @@ std::size_t Session::add_selected(const std::vector<std::filesystem::path> &path
     ++added;
   }
   impl_->apply_staged_to_entries();
-  if (added != 0 && error.empty()) {
-    impl_->message.clear();
-  }
   impl_->refresh_ready();
-  if (error.empty()) {
-    // The screen reports what is still missing from the set.
-    error = impl_->status == Status::Ready || impl_->status == Status::Accepted ? std::string{}
-                                                                              : impl_->message;
+  if (impl_->status == Status::Collecting) {
+    // The screen says why a file was refused and what is still missing.
+    if (!error.empty()) {
+      impl_->selection_refused = true;
+      impl_->message = impl_->message.empty() ? error : error + "\n" + impl_->message;
+    }
+    error = impl_->message;
   }
   return added;
 }
@@ -320,6 +354,7 @@ void Session::reset() {
   impl_->staging.clear();
   impl_->staged.clear();
   impl_->validated = false;
+  impl_->selection_refused = false;
   impl_->status = Status::Collecting;
   impl_->message.clear();
   impl_->progress = 0.0;
@@ -351,20 +386,36 @@ void Session::validate_if_ready() {
   impl_->validated = false;
 }
 
-const Config &Session::config() const { return impl_->config; }
+const Config &Session::config() const {
+  return impl_->config;
+}
 
-const std::vector<Entry> &Session::entries() const { return impl_->entries; }
+const std::vector<Entry> &Session::entries() const {
+  return impl_->entries;
+}
 
-Status Session::status() const { return impl_->status; }
+Status Session::status() const {
+  return impl_->status;
+}
 
-const std::string &Session::message() const { return impl_->message; }
+const std::string &Session::message() const {
+  return impl_->message;
+}
 
-double Session::progress() const { return impl_->progress; }
+bool Session::selection_refused() const {
+  return impl_->selection_refused;
+}
+
+double Session::progress() const {
+  return impl_->progress;
+}
 
 void Session::set_progress(double fraction) {
   impl_->progress = std::clamp(fraction, 0.0, 1.0);
 }
 
-const std::string &Session::staging_directory() const { return impl_->staging; }
+const std::string &Session::staging_directory() const {
+  return impl_->staging;
+}
 
 } // namespace setup_ui
