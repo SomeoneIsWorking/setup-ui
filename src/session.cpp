@@ -30,13 +30,15 @@ std::string random_suffix() {
   return suffix;
 }
 
-bool is_zip_name(const std::string &name) {
-  static constexpr std::string_view kExtension = ".zip";
-  return name.size() > kExtension.size() &&
-         std::equal(kExtension.begin(), kExtension.end(), name.end() - kExtension.size(),
-                    [](char expected, char actual) {
-                      return expected == std::tolower(static_cast<unsigned char>(actual));
-                    });
+// Whether `name` ends in one of `extensions`, whatever its capitals.
+bool has_extension(const std::string &name, const std::vector<std::string> &extensions) {
+  return std::any_of(extensions.begin(), extensions.end(), [&](const std::string &extension) {
+    return name.size() > extension.size() &&
+           std::equal(extension.rbegin(), extension.rend(), name.rbegin(),
+                      [](char expected, char actual) {
+                        return expected == std::tolower(static_cast<unsigned char>(actual));
+                      });
+  });
 }
 
 } // namespace
@@ -277,7 +279,7 @@ std::size_t Session::add_selected(const std::vector<std::filesystem::path> &path
   // requirement.
   if (impl_->config.accepts_archive && paths.size() == 1) {
     const std::string name = paths.front().filename().string();
-    if (is_zip_name(name)) {
+    if (has_extension(name, impl_->config.archive_extensions)) {
       reset();
       if (!impl_->ensure_staging()) {
         error = impl_->message;

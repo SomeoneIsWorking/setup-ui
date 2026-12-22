@@ -150,8 +150,10 @@ void test_files_are_identified_by_content(const std::filesystem::path &root) {
   write_file(source_dir / "third.img", "3");
   write_file(source_dir / "notes.txt", "x");
   write_file(source_dir / "SET.ZIP", "z");
+  write_file(source_dir / "Set.Lha", "l");
 
   setup_ui::Config config = test_config();
+  config.archive_extensions = {".zip", ".lha"};
   config.identify = [&](const std::filesystem::path &path, std::string &reason) {
     std::ifstream file(path);
     const char digit = static_cast<char>(file.get());
@@ -186,6 +188,10 @@ void test_files_are_identified_by_content(const std::filesystem::path &root) {
   CHECK(session.add_selected({source_dir / "SET.ZIP"}, error) == 1);
   session.validate_if_ready();
   CHECK(session.status() == setup_ui::Status::Rejected);
+  // Another kind of archive is one only where the config names it.
+  CHECK(session.add_selected({source_dir / "Set.Lha"}, error) == 1);
+  session.validate_if_ready();
+  CHECK(judged.size() == 1 && judged[0].is_archive);
   verdict.clear();
   CHECK(session.add_selected({source_dir / "third.img", source_dir / "first.img",
                               source_dir / "second.img", source_dir / "notes.txt"},

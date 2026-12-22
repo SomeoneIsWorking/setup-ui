@@ -60,7 +60,8 @@ while (view.running()) {
 A config comes in one of two shapes.
 
 **A named set.** `Config.files` lists the exact file names the port needs, and
-`Config.accepts_archive` lets one bounded ZIP stand in for the whole set. A
+`Config.accepts_archive` lets one bounded archive stand in for the whole set: a
+`.zip`, or whatever `Config.archive_extensions` names for the validator to read. A
 partial selection is not a failure: the session reports
 `Still needed: <names>` so the screen tells the player what is missing.
 Benefactor's three disk images are this shape.

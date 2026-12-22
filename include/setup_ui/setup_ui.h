@@ -77,7 +77,10 @@ struct Config {
   std::string hint;    // small print under the choose button; may hold several lines
   std::string footer;  // small print at the bottom
   std::vector<FileSpec> files;
-  bool accepts_archive = false; // one bounded ZIP standing in for a named set
+  bool accepts_archive = false; // one bounded archive standing in for a named set
+  // The endings an archive's name may have, in small letters. The validator is
+  // handed the file and must tell the kinds apart by what they hold.
+  std::vector<std::string> archive_extensions = {".zip"};
   Placement placement = Placement::Stage;
   // When set, decides which requirement of a named set each selected file
   // meets, whatever the file is called. Unset, the file name must equal
