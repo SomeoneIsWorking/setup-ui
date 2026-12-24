@@ -504,6 +504,10 @@ struct View::Impl {
 
   void handle_event(const SDL_Event &event) {
     switch (event.type) {
+    case SDL_EVENT_RENDER_DEVICE_RESET:
+      // SDL's renderer lost what its textures held, as when an Android app comes back.
+      Rml::ReleaseTextures(render_interface.get());
+      break;
     case SDL_EVENT_DROP_BEGIN:
       dropped.clear();
       break;

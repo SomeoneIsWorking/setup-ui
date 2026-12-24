@@ -462,6 +462,38 @@ void test_screen_is_responsive_on_a_phone_viewport(const std::filesystem::path &
 
 // A pad alone answers the screen: its south button asks what Return does, its
 // east button dismisses.
+void test_a_renderer_made_again_draws_the_same_screen(const std::filesystem::path &root) {
+  std::filesystem::create_directories(root);
+  setup_ui::SessionOptions options;
+  options.staging_root = root / "reset-staging";
+  setup_ui::Session session(test_config(), options, [](const std::vector<setup_ui::StagedFile> &) {
+    return std::string{};
+  });
+  setup_ui::ViewOptions view_options;
+  view_options.window_title = "Setup reset test";
+  view_options.width = 1280;
+  view_options.height = 720;
+  view_options.offscreen = true;
+  setup_ui::View view(session, view_options);
+  if (!view.open()) {
+    std::fprintf(stderr, "SKIP renderer reset: %s\n", view.last_error().c_str());
+    return;
+  }
+  int width = 0;
+  int height = 0;
+  std::vector<std::uint32_t> before;
+  view.frame();
+  CHECK(view.capture(before, width, height));
+  SDL_Event reset{};
+  reset.type = SDL_EVENT_RENDER_DEVICE_RESET;
+  view.handle_event(reset);
+  std::vector<std::uint32_t> after;
+  view.frame();
+  CHECK(view.capture(after, width, height));
+  CHECK(!before.empty() && before == after);
+  view.close();
+}
+
 void test_gamepad_buttons_raise_requests(const std::filesystem::path &root) {
   std::filesystem::create_directories(root);
   setup_ui::SessionOptions options;
@@ -573,6 +605,7 @@ int main() {
   test_stale_staging_is_pruned(root / "stale-staging-case");
   test_screen_renders_geometry(root / "render-case");
   test_screen_is_responsive_on_a_phone_viewport(root / "phone-case");
+  test_a_renderer_made_again_draws_the_same_screen(root / "pad-case");
   test_gamepad_buttons_raise_requests(root / "pad-case");
   test_a_key_held_into_the_window_does_nothing(root / "key-case");
   test_dropped_files_are_a_selection(root / "drop-case");
