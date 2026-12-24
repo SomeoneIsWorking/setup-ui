@@ -491,6 +491,37 @@ void test_gamepad_buttons_raise_requests(const std::filesystem::path &root) {
   view.close();
 }
 
+// The Return that closed a picker is still held when this window gets the focus back.
+void test_a_key_held_into_the_window_does_nothing(const std::filesystem::path &root) {
+  std::filesystem::create_directories(root);
+  setup_ui::SessionOptions options;
+  options.staging_root = root / "key-staging";
+  setup_ui::Session session(test_config(), options, [](const std::vector<setup_ui::StagedFile> &) {
+    return std::string{};
+  });
+  setup_ui::ViewOptions view_options;
+  view_options.offscreen = true;
+  setup_ui::View view(session, view_options);
+  if (!view.open()) {
+    std::fprintf(stderr, "SKIP held keys: %s\n", view.last_error().c_str());
+    return;
+  }
+  SDL_Event focus{};
+  focus.type = SDL_EVENT_WINDOW_FOCUS_GAINED;
+  focus.window.timestamp = SDL_NS_PER_SECOND;
+  view.handle_event(focus);
+  SDL_Event key{};
+  key.type = SDL_EVENT_KEY_DOWN;
+  key.key.key = SDLK_RETURN;
+  key.key.timestamp = SDL_NS_PER_SECOND + SDL_MS_TO_NS(5);
+  view.handle_event(key);
+  CHECK(view.poll().empty());
+  key.key.timestamp = 2 * SDL_NS_PER_SECOND;
+  view.handle_event(key);
+  CHECK(view.poll().size() == 1);
+  view.close();
+}
+
 // Files dropped on the window are taken as one selection, as if picked.
 void test_dropped_files_are_a_selection(const std::filesystem::path &root) {
   std::filesystem::create_directories(root);
@@ -543,6 +574,7 @@ int main() {
   test_screen_renders_geometry(root / "render-case");
   test_screen_is_responsive_on_a_phone_viewport(root / "phone-case");
   test_gamepad_buttons_raise_requests(root / "pad-case");
+  test_a_key_held_into_the_window_does_nothing(root / "key-case");
   test_dropped_files_are_a_selection(root / "drop-case");
 
   std::error_code status;

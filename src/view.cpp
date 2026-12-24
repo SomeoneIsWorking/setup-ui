@@ -350,6 +350,10 @@ struct View::Impl {
   std::vector<SDL_Gamepad *> gamepads;
   // The files of a drop still being delivered.
   std::vector<std::filesystem::path> dropped;
+  // A key still held when the window gets the focus, such as the Return that closed the picker, arrives as a
+  // new press right after it. It was not meant for this screen.
+  static constexpr Uint64 FocusSettleNs = SDL_MS_TO_NS(200);
+  Uint64 focused_at = 0;
   bool hosted = false;
   bool running = false;
   bool rml_initialised = false;
@@ -517,8 +521,11 @@ struct View::Impl {
     case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
       queue.push_back(Request{RequestKind::Cancel});
       break;
+    case SDL_EVENT_WINDOW_FOCUS_GAINED:
+      focused_at = event.window.timestamp;
+      break;
     case SDL_EVENT_KEY_DOWN:
-      if (event.key.repeat) {
+      if (event.key.repeat || event.key.timestamp < focused_at + FocusSettleNs) {
         break;
       }
       if (event.key.key == SDLK_ESCAPE) {
