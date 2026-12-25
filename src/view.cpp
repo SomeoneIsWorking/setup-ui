@@ -298,7 +298,7 @@ struct View::Impl {
     document->SetClass("emblem", !look.emblem.empty());
   }
 
-  void apply_static_text() {
+  void show_constant_words() {
     const Config &config = session->config();
     show(parts.footer, escape(config.footer));
     show(parts.browse, escape(config.browse_label));
@@ -347,6 +347,7 @@ struct View::Impl {
 
   void refresh() {
     const Config &config = session->config();
+    show_constant_words();
     const std::string now = current_state();
     const bool copying = session->progress() > 0.0;
     if (std::exchange(details_pressed, false)) {
@@ -1023,7 +1024,6 @@ bool View::open() {
   impl_->find_parts();
   impl_->show_pictures();
   impl_->listen_to_buttons();
-  impl_->apply_static_text();
   impl_->running = true;
   impl_->refresh();
   return true;

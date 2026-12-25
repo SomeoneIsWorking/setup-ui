@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -204,6 +205,23 @@ void test_a_refusal_brings_its_own_details() {
   CHECK(opened("") == general);
 }
 
+void test_a_second_step_has_its_own_words() {
+  Screen screen({});
+  screen.at(0, 0);
+  const std::vector<std::uint32_t> first = screen.pixels;
+  Config words = screen.session.config();
+  const std::string before = std::exchange(words.browse_label, "Choose the ZIP");
+  words.files.clear();
+  screen.session.reword(words);
+  screen.at(0, 0);
+  CHECK(screen.pixels != first);
+  CHECK(screen.session.config().files.size() == screen.session.entries().size());
+  words.browse_label = before;
+  screen.session.reword(words);
+  screen.at(0, 0);
+  CHECK(screen.pixels == first);
+}
+
 void test_details_open_beside_a_refusal() {
   Screen screen({});
   screen.session.refuse("another version");
@@ -257,6 +275,7 @@ int main() {
   test_a_finger_taps_or_drags();
   test_details_open_beside_a_refusal();
   test_a_refusal_brings_its_own_details();
+  test_a_second_step_has_its_own_words();
   test_the_painter_joins_triangles();
   if (g_failures == 0) {
     std::puts("test_design: passed");

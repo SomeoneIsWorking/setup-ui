@@ -199,6 +199,10 @@ public:
   // Removes staged state so the player can choose again.
   void reset();
 
+  // The words from now on, for a port that asks in more than one step. What it needs, and how a
+  // selection is judged, stay as they were given first.
+  void reword(Config words);
+
   // Runs the validator when every requirement is present (idempotent per set).
   void validate_if_ready();
 

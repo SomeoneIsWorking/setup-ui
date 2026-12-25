@@ -406,6 +406,16 @@ void Session::validate_if_ready() {
   impl_->validated = false;
 }
 
+void Session::reword(Config words) {
+  Config &config = impl_->config;
+  words.files = std::move(config.files);
+  words.accepts_archive = config.accepts_archive;
+  words.archive_extensions = std::move(config.archive_extensions);
+  words.placement = config.placement;
+  words.identify = std::move(config.identify);
+  config = std::move(words);
+}
+
 const Config &Session::config() const {
   return impl_->config;
 }
