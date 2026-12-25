@@ -27,7 +27,7 @@ does not show.
 | `status` | the reason of a refusal, what is missing, or the accepted words; class `rejected` or `accepted` |
 | `rows` | a `div.row` for each required file, `provided` once it is there, holding `.mark` and `.label`; class `single` when there is only one |
 | `browse`, `start`, `again`, `second`, `cancel` | buttons, with the config's words except `start`; `start` has the class `disabled` until the set is complete |
-| `details-toggle` | the switch for `hint`: puts `details` on `screen` and takes it off |
+| `details-toggle` | the switch for `hint` (or the refusal's own `Refusal::details`): puts `details` on `screen` and takes it off |
 | `progress`, `progress-fill`, `progress-text`, `progress-share` | the bar (class `running`), its filled width, the consumer's words and the percentage |
 | `data`, `data-place`, `data-change` | where saves are kept; `data` has the class `shown` when the port offers it |
 | `emblem`, `backdrop` | the design's `emblem` and `picture`, if it gives them |

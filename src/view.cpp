@@ -301,7 +301,6 @@ struct View::Impl {
   void apply_static_text() {
     const Config &config = session->config();
     show(parts.footer, escape(config.footer));
-    show(parts.hint, lines(config.hint));
     show(parts.browse, escape(config.browse_label));
     show(parts.second, escape(config.second_label));
     show(parts.again, escape(config.again_label));
@@ -384,7 +383,10 @@ struct View::Impl {
     show(parts.message, lines(copying && !config.copying_message.empty() ? config.copying_message
                                                                          : config.message));
     show(parts.details, escape(details_open ? config.details_hide_label : config.details_label));
-    set_class(parts.details, "empty", config.hint.empty());
+    const std::string &own_details = session->refusal().details;
+    const std::string &hint = own_details.empty() ? config.hint : own_details;
+    show(parts.hint, lines(hint));
+    set_class(parts.details, "empty", hint.empty());
     set_class(parts.start, "disabled", now != "ready" && now != "accepted");
     set_class(parts.status, "rejected", now == "refused");
     set_class(parts.status, "accepted", now == "accepted");

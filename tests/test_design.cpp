@@ -186,6 +186,24 @@ void test_a_finger_taps_or_drags() {
   CHECK(dragged.view.poll().empty() && !dragged.view.take_second_request());
 }
 
+void test_a_refusal_brings_its_own_details() {
+  Screen screen({});
+  const auto opened = [&screen](const std::string &details) {
+    screen.session.reset();
+    screen.at(0, 0);
+    screen.session.refuse("another version", {.details = details});
+    screen.at(0, 0);
+    screen.pad(SDL_GAMEPAD_BUTTON_DPAD_UP);
+    screen.pad(SDL_GAMEPAD_BUTTON_SOUTH);
+    screen.at(0, 0);
+    return screen.pixels;
+  };
+  const std::vector<std::uint32_t> general = opened("");
+  const std::vector<std::uint32_t> own = opened("CRC32 01234567");
+  CHECK(own != general);
+  CHECK(opened("") == general);
+}
+
 void test_details_open_beside_a_refusal() {
   Screen screen({});
   screen.session.refuse("another version");
@@ -238,6 +256,7 @@ int main() {
   test_a_pad_presses_the_lit_button();
   test_a_finger_taps_or_drags();
   test_details_open_beside_a_refusal();
+  test_a_refusal_brings_its_own_details();
   test_the_painter_joins_triangles();
   if (g_failures == 0) {
     std::puts("test_design: passed");

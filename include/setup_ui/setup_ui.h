@@ -170,6 +170,8 @@ struct SessionOptions {
 struct Refusal {
   std::string title; // its heading, instead of Config::refused_title
   std::string mark;  // a class of the title's own on the document's #screen while it stands
+  // What the details switch shows beside it, instead of Config::hint. May hold several lines.
+  std::string details;
 };
 
 class Session {
