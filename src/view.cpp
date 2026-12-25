@@ -169,6 +169,8 @@ struct View::Impl {
   ButtonFocus focus;
   // The state the lit button was chosen for; another one starts at its own main button.
   std::string state;
+  // The refusal's own class on the screen now.
+  std::string mark;
   bool details_open = false;
   bool refocus = true;
   // Whether a pad or the keys were used last, whose player has to see the lit button.
@@ -324,6 +326,11 @@ struct View::Impl {
     parts.rows->SetClass("single", session->entries().size() < 2);
   }
 
+  std::string refused_title() const {
+    const std::string &own = session->refusal().title;
+    return own.empty() ? session->config().refused_title : own;
+  }
+
   // Which of the states a document can tell apart is on the screen.
   const char *current_state() const {
     if (session->status() == Status::Rejected || session->selection_refused()) {
@@ -356,11 +363,21 @@ struct View::Impl {
       set_class(parts.screen, name, now == name);
     }
     set_class(parts.screen, "copying", copying);
+    const std::string &named = session->refusal().mark;
+    if (named != mark) {
+      if (!mark.empty()) {
+        set_class(parts.screen, mark.c_str(), false);
+      }
+      mark = named;
+      if (!mark.empty()) {
+        set_class(parts.screen, mark.c_str(), true);
+      }
+    }
     set_class(parts.screen, "choosing", choosing());
     set_class(parts.screen, "details", details_open);
 
     std::string title = copying             ? config.copying_title
-                        : now == "refused"  ? config.refused_title
+                        : now == "refused"  ? refused_title()
                         : now == "accepted" ? config.accepted_title
                                             : std::string();
     show(parts.title, escape(title.empty() ? config.title : title));
@@ -1017,6 +1034,7 @@ void View::close() {
   impl_->shown.clear();
   impl_->parts = {};
   impl_->state.clear();
+  impl_->mark.clear();
   if (impl_->document != nullptr) {
     impl_->document->Close();
     impl_->document = nullptr;

@@ -166,6 +166,12 @@ struct SessionOptions {
   std::size_t max_file_bytes = 64ULL * 1024ULL * 1024ULL;
 };
 
+// How a refusal of the port's own is told apart from the others.
+struct Refusal {
+  std::string title; // its heading, instead of Config::refused_title
+  std::string mark;  // a class of the title's own on the document's #screen while it stands
+};
+
 class Session {
 public:
   Session(Config config, SessionOptions options, Validator validator);
@@ -185,7 +191,8 @@ public:
 
   // Shows a reason of the port's own as a refusal, such as a picker that would not open. What has
   // been provided stays; the next selection or reset() takes the reason away.
-  void refuse(const std::string &reason);
+  void refuse(const std::string &reason, Refusal look = {});
+  const Refusal &refusal() const;
 
   // Removes staged state so the player can choose again.
   void reset();

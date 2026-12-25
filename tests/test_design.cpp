@@ -114,6 +114,7 @@ const char *kOwnStyle = R"(
 body { width: 100%; height: 100%; font-family: setup; }
 #screen { display: block; width: 100%; height: 100%; background-color: #000080; }
 #screen.refused { background-color: #800000; }
+#screen.moved { background-color: #808000; }
 #screen.copying { background-color: #008000; }
 #card { display: block; position: absolute; left: 100dp; top: 100dp; width: 50dp; height: 50dp;
   decorator: image("card.png" fill); }
@@ -133,6 +134,10 @@ void test_a_title_brings_its_own_document() {
   Screen screen(own_design());
   CHECK(screen.at(700, 400) == 0x000080U);
   CHECK(screen.at(125, 125) == 0xFF00FFU);
+  screen.session.refuse("not this one");
+  CHECK(screen.at(700, 400) == 0x800000U);
+  screen.session.refuse("it is gone", {"Your disc isn't there", "moved"});
+  CHECK(screen.at(700, 400) == 0x808000U);
   screen.session.refuse("not this one");
   CHECK(screen.at(700, 400) == 0x800000U);
   screen.session.set_progress(0.5);

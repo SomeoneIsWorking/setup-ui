@@ -54,6 +54,7 @@ struct Session::Impl {
   std::string staging;
   double progress = 0.0;
   std::string progress_text;
+  Refusal refusal;
   bool validated = false;
   bool selection_refused = false;
 
@@ -245,6 +246,7 @@ std::size_t Session::add_selected(const std::vector<std::filesystem::path> &path
                                   std::string &error) {
   error.clear();
   impl_->selection_refused = false;
+  impl_->refusal = {};
   if (paths.empty()) {
     error = "no files were selected";
     return 0;
@@ -335,7 +337,8 @@ std::size_t Session::add_selected(const std::vector<std::filesystem::path> &path
   return added;
 }
 
-void Session::refuse(const std::string &reason) {
+void Session::refuse(const std::string &reason, Refusal look) {
+  impl_->refusal = std::move(look);
   if (reason.empty() || impl_->status == Status::Accepted) {
     return;
   }
@@ -371,6 +374,7 @@ void Session::reset() {
   impl_->staged.clear();
   impl_->validated = false;
   impl_->selection_refused = false;
+  impl_->refusal = {};
   impl_->status = Status::Collecting;
   impl_->message.clear();
   set_progress(0.0);
@@ -416,6 +420,10 @@ Status Session::status() const {
 
 const std::string &Session::message() const {
   return impl_->message;
+}
+
+const Refusal &Session::refusal() const {
+  return impl_->refusal;
 }
 
 bool Session::selection_refused() const {

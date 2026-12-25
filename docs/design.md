@@ -34,7 +34,7 @@ does not show.
 | `picker`, `picker-title`, `picker-path`, `picker-rows`, `picker-count`, `picker-buttons` | the list of folders and files where the system has no file window. All six are needed; copy their part of the built-in stylesheet, whose row height (34dp) the list counts on |
 
 `#screen` always has exactly one of `collecting`, `refused`, `ready`, `accepted`. Beside it:
-`copying` while a copy runs, `choosing` while a file is being picked, `details` while the details
+the class a refusal brought (`Session::refuse`'s `Refusal::mark`), `copying` while a copy runs, `choosing` while a file is being picked, `details` while the details
 are open. An element with nothing to say has the class `empty`.
 
 What the stylesheet has to do itself:
