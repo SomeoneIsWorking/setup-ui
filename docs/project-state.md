@@ -32,6 +32,7 @@ one-selection shape for its Little Fighter 2 install.
 | S011 | `Placement::Adopt` hands the validator the player's own location, including a directory, without copying or applying a byte bound | verified | Both one-selection cases assert no staging directory is created and a `max_file_bytes` smaller than the selection does not reject it | G001 |
 | S015 | With no `font_path` (or the consumer's own font missing), the screen finds a system font on Windows, Linux, macOS and Android | partial | `default_font_path` tries Segoe UI, Arial and Tahoma in the Windows directory's `Fonts` (psx-spyro issue 2: the setup screen refused to open on Windows, psxport issue 0232). Gap: shown under Wine only, which also resolves the Linux paths, so no run on real Windows yet | G001 |
 | S014 | A port with a window already open hosts the screen on its own renderer and event loop, and a gamepad alone answers it | partial | `ViewOptions::host_renderer` and `View::handle_event`; `test_gamepad_buttons_raise_requests`; z3d's first-run folder screens on its Vulkan SDL renderer (z3d-mods docs/plans/packed-app.md). Gap: no test opens a hosted view | G001 |
+| S016 | The player chooses where a port keeps saves and settings, a portable folder included, and what is there moves along | partial | `tests/test_data_place.cpp` (every way between the places, a cut-off and a failed move, a missing drive, another file system); `test_where_the_data_is_kept`; z3d moved to a chosen folder in its window on Linux. Gap: not run on Windows | G001 |
 
 ## Not applicable here
 

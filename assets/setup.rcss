@@ -197,6 +197,43 @@ body {
 	text-align: center;
 }
 
+/* Shown only for a port that lets the player choose where its data is kept. */
+#data {
+	display: none;
+	flex-direction: row;
+	align-items: center;
+	margin-top: 14dp;
+}
+
+#data.shown {
+	display: flex;
+}
+
+/* A path has no space to wrap at. */
+#data-place {
+	display: block;
+	flex: 1 1 0;
+	margin-right: 12dp;
+	color: #8b93a7;
+	font-size: 16dp;
+	word-break: break-word;
+}
+
+#data-change {
+	display: block;
+	flex: 0 0 auto;
+	background-color: #141926;
+	border: 1dp #2f3d5c;
+	color: #e8ecf4;
+	font-size: 16dp;
+	padding: 9dp;
+	text-align: center;
+}
+
+#data-change:hover {
+	background-color: #253252;
+}
+
 #footer {
 	display: block;
 	margin-top: 18dp;

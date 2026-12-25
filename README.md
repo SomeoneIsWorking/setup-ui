@@ -96,6 +96,22 @@ hosted one reads the pads its port opened.
 `offscreen` (render into an exactly sized software surface), so a
 phone-sized viewport can be captured for verification on another host.
 
+## Where the player's data is kept
+
+A port that wants the player to choose uses `setup_ui/data_place.h` (no window, no SDL) and shows the choice
+on the screen:
+
+- `DataPlace` answers which folder is in use: the portable one beside the program (`user/`, which counts by
+  being there), the folder the player chose, or the system's usual one.
+- `Config::data_place` is the line the screen shows, `Config::data_place_label` its button;
+  `View::take_data_place_request()` says the player asked (the button, Tab, a pad's north button). Empty, the
+  screen shows nothing of it, so a port without the choice needs no change.
+- The port opens its folder picker, hands the folder to `DataPlace::choose()` (a reason comes back when it will
+  not do), closes, and starts itself again. First thing on every start it calls `settle()`, which moves the
+  data, then `current()`; `missing()` says that the chosen folder's drive is not there.
+
+z3d is the first consumer (`app/src/players_data.cpp`, `folder_setup.cpp`, `restart.cpp`).
+
 ## Adopting this in a port
 
 A port that makes a player find a ROM, disc image, or install on their own —

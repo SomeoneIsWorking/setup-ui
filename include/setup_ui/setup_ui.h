@@ -94,6 +94,10 @@ struct Config {
   std::string again_label = "Choose different files";
   // Shown when the validator accepts the set, just before the port starts.
   std::string accepted_message = "Files accepted.";
+  // Where the port keeps the player's saves and settings, in words, shown under the panel with a
+  // button to change it (data_place.h; View::take_data_place_request). Empty shows neither.
+  std::string data_place;
+  std::string data_place_label = "Keep them somewhere else";
 };
 
 // One required row as the screen shows it.
@@ -229,6 +233,10 @@ public:
 
   // Player requests since the last call.
   std::vector<Request> poll();
+  // Whether the player asked to change where the data is kept since the last call: the config's
+  // button, Tab or a gamepad's north button. Apart from Request, so that a port without the choice
+  // has no kind to handle.
+  bool take_data_place_request();
   // Renders one frame and processes input. Cheap enough to call every frame.
   void frame();
   // One event of the consumer's own loop, for a view on a host renderer. A

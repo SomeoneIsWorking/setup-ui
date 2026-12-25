@@ -140,6 +140,7 @@ add_custom_command(
     VERBATIM)
 
 add_library(setup_ui STATIC
+    src/data_place.cpp
     src/session.cpp
     src/view.cpp
     src/rml_sdl_renderer.cpp
@@ -171,4 +172,7 @@ if(PROJECT_IS_TOP_LEVEL AND NOT CMAKE_CROSSCOMPILING)
     target_include_directories(setup_ui_tests PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/include" "${SETUP_UI_GENERATED_DIR}")
     add_test(NAME setup_ui_tests COMMAND setup_ui_tests)
+    add_executable(data_place_tests tests/test_data_place.cpp)
+    target_link_libraries(data_place_tests PRIVATE setup_ui)
+    add_test(NAME data_place_tests COMMAND data_place_tests)
 endif()

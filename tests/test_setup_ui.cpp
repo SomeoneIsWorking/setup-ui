@@ -523,6 +523,52 @@ void test_gamepad_buttons_raise_requests(const std::filesystem::path &root) {
   view.close();
 }
 
+// A port without the choice shows nothing of it and raises nothing; one with it is asked by a click,
+// a key and a pad alike.
+void test_where_the_data_is_kept(const std::filesystem::path &root) {
+  std::filesystem::create_directories(root);
+  setup_ui::SessionOptions options;
+  options.staging_root = root / "data-staging";
+  setup_ui::ViewOptions view_options;
+  view_options.offscreen = true;
+  view_options.width = 1280;
+  view_options.height = 720;
+  std::vector<std::uint32_t> without;
+  std::vector<std::uint32_t> with;
+  for (const bool offered : {false, true}) {
+    setup_ui::Config config = test_config();
+    if (offered) {
+      config.data_place = "Saves and settings: C:\\Users\\Player\\AppData\\Roaming\\port";
+    }
+    setup_ui::Session session(config, options, [](const std::vector<setup_ui::StagedFile> &) {
+      return std::string{};
+    });
+    setup_ui::View view(session, view_options);
+    if (!view.open()) {
+      std::fprintf(stderr, "SKIP data place: %s\n", view.last_error().c_str());
+      return;
+    }
+    int width = 0;
+    int height = 0;
+    CHECK(view.capture(offered ? with : without, width, height));
+    SDL_Event event{};
+    event.type = SDL_EVENT_GAMEPAD_BUTTON_DOWN;
+    event.gbutton.button = SDL_GAMEPAD_BUTTON_NORTH;
+    view.handle_event(event);
+    CHECK(view.take_data_place_request() == offered);
+    CHECK(!view.take_data_place_request());
+    event = {};
+    event.type = SDL_EVENT_KEY_DOWN;
+    event.key.timestamp = SDL_GetTicksNS() + SDL_NS_PER_SECOND;
+    event.key.key = SDLK_TAB;
+    view.handle_event(event);
+    CHECK(view.take_data_place_request() == offered);
+    CHECK(view.poll().empty());
+    view.close();
+  }
+  CHECK(with != without);
+}
+
 // The Return that closed a picker is still held when this window gets the focus back.
 void test_a_key_held_into_the_window_does_nothing(const std::filesystem::path &root) {
   std::filesystem::create_directories(root);
@@ -609,6 +655,7 @@ int main() {
   test_gamepad_buttons_raise_requests(root / "pad-case");
   test_a_key_held_into_the_window_does_nothing(root / "key-case");
   test_dropped_files_are_a_selection(root / "drop-case");
+  test_where_the_data_is_kept(root / "data-case");
 
   std::error_code status;
   std::filesystem::remove_all(root, status);

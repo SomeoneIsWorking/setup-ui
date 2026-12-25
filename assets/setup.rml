@@ -23,6 +23,10 @@
 				<button id="again">Choose different files</button>
 			</div>
 		</div>
+		<div id="data">
+			<p id="data-place"></p>
+			<button id="data-change">Change</button>
+		</div>
 		<p id="footer"></p>
 	</div>
 </body>

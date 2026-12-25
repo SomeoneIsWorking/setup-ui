@@ -31,6 +31,7 @@
 #include <filesystem>
 #include <fstream>
 #include <sstream>
+#include <utility>
 #include <vector>
 
 namespace setup_ui {
@@ -310,6 +311,18 @@ private:
   RequestKind kind_;
 };
 
+class FlagListener final : public Rml::EventListener {
+public:
+  explicit FlagListener(bool &flag) : flag_(flag) {
+  }
+  void ProcessEvent(Rml::Event &event) override {
+    flag_ = flag_ || event.GetId() == Rml::EventId::Click;
+  }
+
+private:
+  bool &flag_;
+};
+
 } // namespace
 
 struct View::Impl {
@@ -334,6 +347,9 @@ struct View::Impl {
   Rml::Element *again = nullptr;
   Rml::Element *chooser = nullptr;
   Rml::Element *progress = nullptr;
+  Rml::Element *data = nullptr;
+  Rml::Element *data_place = nullptr;
+  Rml::Element *data_change = nullptr;
   Rml::Element *progress_fill = nullptr;
   std::vector<Request> queue;
   // The face is registered from these bytes, which RmlUi may read for as long
@@ -343,6 +359,8 @@ struct View::Impl {
   std::unique_ptr<ButtonListener> start_listener;
   std::unique_ptr<ButtonListener> cancel_listener;
   std::unique_ptr<ButtonListener> again_listener;
+  std::unique_ptr<FlagListener> data_listener;
+  bool data_asked = false;
   std::string error;
   bool owns_sdl_video = false;
   bool owns_gamepads = false;
@@ -377,6 +395,15 @@ struct View::Impl {
     }
     if (again != nullptr) {
       again->SetInnerRML(escape(config.again_label));
+    }
+    if (data != nullptr) {
+      data->SetClass("shown", !config.data_place.empty());
+    }
+    if (data_place != nullptr) {
+      data_place->SetInnerRML(lines(config.data_place));
+    }
+    if (data_change != nullptr) {
+      data_change->SetInnerRML(escape(config.data_place_label));
     }
   }
 
@@ -490,6 +517,10 @@ struct View::Impl {
     }
   }
 
+  void ask_data_place() {
+    data_asked = data_asked || !session->config().data_place.empty();
+  }
+
   // Files dropped on the window are a choice like the picker's: the session
   // takes them, and says on this screen why it refused one.
   void take_dropped() {
@@ -537,6 +568,8 @@ struct View::Impl {
       } else if (event.key.key == SDLK_RETURN || event.key.key == SDLK_KP_ENTER ||
                  event.key.key == SDLK_SPACE) {
         confirm();
+      } else if (event.key.key == SDLK_TAB) {
+        ask_data_place();
       }
       break;
     case SDL_EVENT_GAMEPAD_ADDED:
@@ -552,6 +585,8 @@ struct View::Impl {
         confirm();
       } else if (event.gbutton.button == SDL_GAMEPAD_BUTTON_EAST) {
         queue.push_back(Request{RequestKind::Cancel});
+      } else if (event.gbutton.button == SDL_GAMEPAD_BUTTON_NORTH) {
+        ask_data_place();
       }
       break;
     case SDL_EVENT_MOUSE_MOTION:
@@ -753,11 +788,18 @@ bool View::open() {
   impl_->chooser = impl_->document->GetElementById("chooser");
   impl_->progress = impl_->document->GetElementById("progress");
   impl_->progress_fill = impl_->document->GetElementById("progress-fill");
+  impl_->data = impl_->document->GetElementById("data");
+  impl_->data_place = impl_->document->GetElementById("data-place");
+  impl_->data_change = impl_->document->GetElementById("data-change");
 
   impl_->browse_listener = std::make_unique<ButtonListener>(impl_->queue, RequestKind::Browse);
   impl_->start_listener = std::make_unique<ButtonListener>(impl_->queue, RequestKind::Start);
   impl_->cancel_listener = std::make_unique<ButtonListener>(impl_->queue, RequestKind::Cancel);
   impl_->again_listener = std::make_unique<ButtonListener>(impl_->queue, RequestKind::Browse);
+  impl_->data_listener = std::make_unique<FlagListener>(impl_->data_asked);
+  if (impl_->data_change != nullptr) {
+    impl_->data_change->AddEventListener(Rml::EventId::Click, impl_->data_listener.get());
+  }
   if (impl_->browse != nullptr) {
     impl_->browse->AddEventListener(Rml::EventId::Click, impl_->browse_listener.get());
   }
@@ -830,6 +872,10 @@ std::vector<Request> View::poll() {
   std::vector<Request> requests;
   requests.swap(impl_->queue);
   return requests;
+}
+
+bool View::take_data_place_request() {
+  return std::exchange(impl_->data_asked, false);
 }
 
 void View::frame() {
