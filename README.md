@@ -3,15 +3,15 @@
 An in-app first-run setup screen for native game ports. A port that needs
 player-supplied files (disc images, ROMs, disk sets) shows this screen inside
 its own SDL3 window — no browser, no system message box, no LAN transfer. The
-screen renders through RmlUi (HTML/CSS-like markup) and asks the platform for
-files through the consumer's own picker.
+screen renders through RmlUi (HTML/CSS-like markup) and asks for files in the
+system's own window, or through the consumer's own picker.
 
 - **`Session`** owns what the title requires, what the player has provided,
   where the chosen bytes are staged, and when the consumer's validator runs. It
   never decides whether a file is the right one.
 - **`View`** owns the SDL3 window/renderer, the RmlUi context, embedded markup
   and styling, input, and the requests the player makes (choose, start, cancel).
-- **Consumers own** the platform picker, file identity and validation,
+- **Consumers own** a picker of their own where they need one, file identity and validation,
   persistence, and the decision to start.
 
 The screen scales with the display: RmlUi's dp unit is mapped from
@@ -46,12 +46,13 @@ if (!view.open())
 while (view.running()) {
   for (const setup_ui::Request &request : view.poll()) {
     if (request.kind == setup_ui::RequestKind::Browse)
-      platform_picker([&](const std::vector<std::filesystem::path> &paths) {
-        std::string error;
-        session.add_selected(paths, error);
-      });
+      view.choose({.kind = setup_ui::DialogRequest::Kind::Files}, "Your files");
     else if (request.kind == setup_ui::RequestKind::Start)
       session.validate_if_ready();
+  }
+  if (const auto chosen = view.take_choice(); chosen && !chosen->empty()) {
+    std::string error;
+    session.add_selected(*chosen, error);
   }
   view.frame();
 }
@@ -114,19 +115,31 @@ z3d is the first consumer (`app/src/players_data.cpp`, `folder_setup.cpp`, `rest
 
 ## Choosing a file or a folder
 
-Choosing is the system's job, with a pad in use too. `setup_ui/system_dialog.h` is an optional, small owner for
-SDL's file window, for a port that has no picker yet or wants to drop its own copy:
+Choosing is the system's job, with a pad in use too. A port on this screen makes one call when the player asks to
+browse, and goes on with its loop:
 
 ```cpp
-const setup_ui::SystemDialog dialog({.kind = setup_ui::DialogRequest::Kind::File, .window = window,
-                                     .filters = {{"Disc image", "chd;cue;bin"}, {"All files", "*"}}});
-// each time round the port's event loop:
-const auto answer = dialog.answer();  // Open, Chosen, Dismissed or Failed
+if (request.kind == setup_ui::RequestKind::Browse)
+  view.choose({.kind = setup_ui::DialogRequest::Kind::File,
+               .filters = {{"Disc image", "chd;cue;bin"}, {"All files", "*"}}},
+              "Your game's disc");
+// each time round:
+if (const auto chosen = view.take_choice(); chosen && !chosen->empty())
+  session.add_selected(*chosen, error);
 ```
 
-`Failed` means that the system has no such window; only then does a port show a chooser of its own. A test run
-sets `SDL_FILE_DIALOG_DRIVER=none` in the environment, so that it never opens one on somebody's desktop. An
-Android port that needs a folder keeps its own picker: SDL has none for folders there.
+`choose` opens the system's window. Where the system has none, it shows a list on the screen instead, which a
+gamepad alone can work: up and down, the shoulders for ten rows, south opens or picks, east goes up, west or Start
+takes the folder or the files marked, Select shows the other kind of files, north gives up. `Config::chooser` holds
+its words and `ViewOptions::log` hears what it does. `Kind::Files` and `Kind::Folder` choose several files or a folder.
+
+A port without this screen uses `setup_ui/system_dialog.h` directly: `SystemDialog` opens the window and `answer()`
+says Open, Chosen, Dismissed or Failed (no such window there).
+
+A test run sets `SDL_FILE_DIALOG_DRIVER=none` in the environment, so that no window opens on somebody's desktop; it
+walks the list. An Android port keeps its own picker, since an app may not list the player's folders there.
+
+`Session::refuse(reason)` shows a reason of the port's own as a refusal, with nothing counted as provided.
 
 ## Adopting this in a port
 

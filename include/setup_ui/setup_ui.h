@@ -25,10 +25,13 @@
 // Everything here runs on the thread that owns the SDL window.
 #pragma once
 
+#include "setup_ui/system_dialog.h"
+
 #include <cstdint>
 #include <filesystem>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -71,6 +74,16 @@ enum class Placement : std::uint8_t {
 using Identifier =
     std::function<std::string(const std::filesystem::path &path, std::string &reason)>;
 
+// The words of the screen's own list of folders and files (View::choose).
+struct ChooserText {
+  std::string open = "Open";
+  std::string up = "Up";
+  std::string use_folder = "Use this folder";
+  std::string use_files = "Use these files";
+  std::string cancel = "Cancel";
+  std::string unreadable = "This folder cannot be read";
+};
+
 struct Config {
   std::string title;   // screen heading and window title
   std::string message; // one line under the heading
@@ -98,6 +111,7 @@ struct Config {
   // button to change it (data_place.h; View::take_data_place_request). Empty shows neither.
   std::string data_place;
   std::string data_place_label = "Keep them somewhere else";
+  ChooserText chooser;
 };
 
 // One required row as the screen shows it.
@@ -153,6 +167,10 @@ public:
   // message() carries the same words to the screen.
   std::size_t add_selected(const std::vector<std::filesystem::path> &paths, std::string &error);
 
+  // Shows a reason of the port's own as a refusal, such as a picker that would not open. What has
+  // been provided stays; the next selection or reset() takes the reason away.
+  void refuse(const std::string &reason);
+
   // Removes staged state so the player can choose again.
   void reset();
 
@@ -163,7 +181,8 @@ public:
   const std::vector<Entry> &entries() const;
   Status status() const;
   const std::string &message() const; // rejection, what is missing, or completion text
-  // The last selection held a file that was refused, and the set is not complete.
+  // The last selection held a file that was refused and the set is not complete, or the port
+  // refused it (refuse()).
   bool selection_refused() const;
   double progress() const;            // 0..1 bytes staged for the current copy
   void set_progress(double fraction); // consumer copy progress (0..1)
@@ -214,6 +233,8 @@ struct ViewOptions {
   // ignores the window fields above, and reads no events of its own: the
   // consumer's event loop hands each one to View::handle_event.
   SDL_Renderer *host_renderer = nullptr;
+  // Told what View::choose does, a line each, for the port's log and its input tests.
+  std::function<void(const std::string &line)> log = nullptr;
 };
 
 // The setup screen: an SDL3 window rendering a Session through RmlUi. Files
@@ -237,6 +258,14 @@ public:
   // button, Tab or a gamepad's north button. Apart from Request, so that a port without the choice
   // has no kind to handle.
   bool take_data_place_request();
+  // Lets the player choose a file or a folder: in the system's own window, or, where it has none,
+  // in a list on this screen that a gamepad alone can work, under `heading`. The request's window
+  // may stay null. The port goes on with its loop; nothing pressed meanwhile is a Request, and
+  // closing the window gives up the choice.
+  void choose(DialogRequest request, std::string heading);
+  bool choosing() const;
+  // Once, when the player is done: what they chose, or an empty list when they gave up.
+  std::optional<std::vector<std::filesystem::path>> take_choice();
   // Renders one frame and processes input. Cheap enough to call every frame.
   void frame();
   // One event of the consumer's own loop, for a view on a host renderer. A

@@ -333,6 +333,18 @@ std::size_t Session::add_selected(const std::vector<std::filesystem::path> &path
   return added;
 }
 
+void Session::refuse(const std::string &reason) {
+  if (reason.empty() || impl_->status == Status::Accepted) {
+    return;
+  }
+  if (impl_->status == Status::Collecting) {
+    impl_->refresh_ready();
+  }
+  impl_->selection_refused = true;
+  const bool missing = impl_->status == Status::Collecting && !impl_->message.empty();
+  impl_->message = missing ? reason + "\n" + impl_->message : reason;
+}
+
 void Session::discard_stale_staging(const std::filesystem::path &staging_root) {
   std::error_code status_code;
   std::filesystem::directory_iterator entries(staging_root, status_code);

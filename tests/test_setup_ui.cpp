@@ -246,6 +246,32 @@ void test_session_rejection_keeps_rows(const std::filesystem::path &root) {
   CHECK(session.message().empty());
 }
 
+// A reason of the port's own is shown as a refusal, beside what is still missing, until something
+// is chosen; nothing counts as provided for it.
+void test_a_port_refuses_in_its_own_words(const std::filesystem::path &root) {
+  setup_ui::SessionOptions options;
+  options.staging_root = root / "refuse-staging";
+  setup_ui::Session session(test_config(), options, nullptr);
+  session.refuse("this system has no file window");
+  CHECK(session.selection_refused());
+  CHECK(session.message() == "this system has no file window");
+  CHECK(session.status() == setup_ui::Status::Collecting);
+  CHECK(!session.entries().front().provided);
+
+  const std::filesystem::path disk = root / "Disk.1";
+  write_file(disk, "one");
+  std::string error;
+  CHECK(session.add_selected({disk}, error) == 1);
+  CHECK(!session.selection_refused());
+  session.refuse("the picker did not open");
+  CHECK(session.message() == "the picker did not open\nStill needed: Disk.2, Disk.3");
+  session.refuse("it did not open again");
+  CHECK(session.message() == "it did not open again\nStill needed: Disk.2, Disk.3");
+  CHECK(session.entries().front().provided);
+  session.reset();
+  CHECK(!session.selection_refused() && session.message().empty());
+}
+
 void test_session_archive_replaces_the_set(const std::filesystem::path &root) {
   std::filesystem::create_directories(root);
   const auto archive = root / "disks.zip";
@@ -523,8 +549,8 @@ void test_gamepad_buttons_raise_requests(const std::filesystem::path &root) {
   view.close();
 }
 
-// A port without the choice shows nothing of it and raises nothing; one with it is asked by a click,
-// a key and a pad alike.
+// A port without the choice shows nothing of it and raises nothing; one with it is asked by a
+// click, a key and a pad alike.
 void test_where_the_data_is_kept(const std::filesystem::path &root) {
   std::filesystem::create_directories(root);
   setup_ui::SessionOptions options;
@@ -644,6 +670,7 @@ int main() {
   test_session_staging_and_validation(root / "staging-case");
   test_session_rejection_keeps_rows(root / "rejection-case");
   test_session_archive_replaces_the_set(root / "archive-case");
+  test_a_port_refuses_in_its_own_words(root / "archive-case");
   test_one_selection_is_adopted_where_the_player_keeps_it(root / "adopt-case");
   test_one_selection_accepts_a_directory_and_replaces(root / "adopt-tree-case");
   test_partial_selection_names_what_is_missing(root / "partial-case");

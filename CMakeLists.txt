@@ -140,7 +140,10 @@ add_custom_command(
     VERBATIM)
 
 add_library(setup_ui STATIC
+    src/chooser.cpp
     src/data_place.cpp
+    src/file_list.cpp
+    src/markup.cpp
     src/session.cpp
     src/system_dialog.cpp
     src/view.cpp
@@ -179,4 +182,8 @@ if(PROJECT_IS_TOP_LEVEL AND NOT CMAKE_CROSSCOMPILING)
     add_executable(system_dialog_tests tests/test_system_dialog.cpp)
     target_link_libraries(system_dialog_tests PRIVATE setup_ui)
     add_test(NAME system_dialog_tests COMMAND system_dialog_tests)
+    add_executable(chooser_tests tests/test_chooser.cpp)
+    target_link_libraries(chooser_tests PRIVATE setup_ui)
+    target_include_directories(chooser_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+    add_test(NAME chooser_tests COMMAND chooser_tests)
 endif()

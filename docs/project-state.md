@@ -26,7 +26,7 @@ one-selection shape for its Little Fighter 2 install.
 | S005 | A partial selection is reported with the still-missing names; a wrong file or rejected archive reports its own reason | verified | `test_partial_selection_names_what_is_missing`; rejection wording covered by the rejection case | G001 |
 | S006 | The staging directory is removed when an attempt ends, and a directory left by a killed process is pruned | verified | `Session` destructor/reset removal plus `test_stale_staging_is_pruned` | G001 |
 | S007 | Start is available only for an accepted set | verified | `src/view.cpp` enables Start from the session status; the shared API 35 emulator run shows Start disabled for an incomplete set and the accepted ZIP set transitioning straight into the game | G001 |
-| S008 | The consumer's own picker supplies the files; the screen never opens one | verified | Benefactor's Android SAF and desktop SDL dialog integration | G001 |
+| S008 | A port with a picker of its own hands the files over; the screen opens one only when the port calls `View::choose` | verified | Benefactor's Android SAF and desktop SDL dialog integration | G001 |
 | S009 | Captured screen output can be inspected on any host | verified | `ViewOptions.offscreen` + `tools/frame_png.py` captures used for the phone-sized and desktop-sized views | G001 |
 | S010 | A port that needs one selection it judges itself (a ROM, an original installer, an archive, or an existing install tree) is served by a single unnamed `FileSpec` | verified | `test_one_selection_is_adopted_where_the_player_keeps_it` and `test_one_selection_accepts_a_directory_and_replaces` in `tests/test_setup_ui.cpp` | G001 |
 | S011 | `Placement::Adopt` hands the validator the player's own location, including a directory, without copying or applying a byte bound | verified | Both one-selection cases assert no staging directory is created and a `max_file_bytes` smaller than the selection does not reject it | G001 |
@@ -34,6 +34,8 @@ one-selection shape for its Little Fighter 2 install.
 | S014 | A port with a window already open hosts the screen on its own renderer and event loop, and a gamepad alone answers it | partial | `ViewOptions::host_renderer` and `View::handle_event`; `test_gamepad_buttons_raise_requests`; z3d's first-run folder screens on its Vulkan SDL renderer (z3d-mods docs/plans/packed-app.md). Gap: no test opens a hosted view | G001 |
 | S016 | The player chooses where a port keeps saves and settings, a portable folder included, and what is there moves along | partial | `tests/test_data_place.cpp` (every way between the places, a cut-off and a failed move, a missing drive, another file system); `test_where_the_data_is_kept`; z3d moved to a chosen folder in its window on Linux. Gap: not run on Windows | G001 |
 | S017 | A port asks the system's own window for a file, several, or a folder, and learns when there is none to show | partial | `tests/test_system_dialog.cpp` through SDL's Linux path with a stand-in for `zenity`. Gap: not seen on Windows, macOS or the real portal yet | G001 |
+| S018 | Where the system has no file window, a list on the screen lets the player choose a file, several, or a folder, with a gamepad alone, the keys, the mouse or a finger | verified | `tests/test_chooser.cpp`: each driven through `View::choose`, frames looked at from 960x540 to 2340x1080 | G001 |
+| S019 | A port shows a refusal in its own words without passing a selection | verified | `test_a_port_refuses_in_its_own_words` in `tests/test_setup_ui.cpp` | G001 |
 
 ## Not applicable here
 

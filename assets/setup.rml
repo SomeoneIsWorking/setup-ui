@@ -29,5 +29,12 @@
 		</div>
 		<p id="footer"></p>
 	</div>
+	<div id="picker">
+		<h1 id="picker-title"></h1>
+		<p id="picker-path"></p>
+		<div id="picker-rows"></div>
+		<p id="picker-count"></p>
+		<div id="picker-buttons"></div>
+	</div>
 </body>
 </rml>

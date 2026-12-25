@@ -9,6 +9,8 @@
 #include "setup_ui/setup_ui.h"
 
 #include "assets.h"
+#include "chooser.h"
+#include "markup.h"
 #include "rml_sdl_renderer.h"
 
 #include <RmlUi/Core.h>
@@ -30,6 +32,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <optional>
 #include <sstream>
 #include <utility>
 #include <vector>
@@ -196,32 +199,6 @@ public:
   }
 };
 
-// Escapes text destined for SetInnerRML so titles cannot inject markup.
-std::string escape(const std::string &text) {
-  std::string escaped;
-  escaped.reserve(text.size());
-  for (const char character : text) {
-    switch (character) {
-    case '&':
-      escaped += "&amp;";
-      break;
-    case '<':
-      escaped += "&lt;";
-      break;
-    case '>':
-      escaped += "&gt;";
-      break;
-    case '"':
-      escaped += "&quot;";
-      break;
-    default:
-      escaped.push_back(character);
-      break;
-    }
-  }
-  return escaped;
-}
-
 // Escaped text of several lines: markup folds a bare newline.
 std::string lines(const std::string &text) {
   std::string shown;
@@ -361,6 +338,14 @@ struct View::Impl {
   std::unique_ptr<ButtonListener> again_listener;
   std::unique_ptr<FlagListener> data_listener;
   bool data_asked = false;
+  // A file or folder being chosen: in the system's window, or, where there is none, on this screen.
+  DialogRequest choice;
+  std::string choice_heading;
+  std::optional<SystemDialog> system_dialog;
+  std::unique_ptr<Chooser> own_chooser;
+  std::optional<std::vector<std::filesystem::path>> chosen;
+  // Whether a pad was used last, whose buttons the chooser then names.
+  bool pad_last = false;
   std::string error;
   bool owns_sdl_video = false;
   bool owns_gamepads = false;
@@ -368,8 +353,8 @@ struct View::Impl {
   std::vector<SDL_Gamepad *> gamepads;
   // The files of a drop still being delivered.
   std::vector<std::filesystem::path> dropped;
-  // A key still held when the window gets the focus, such as the Return that closed the picker, arrives as a
-  // new press right after it. It was not meant for this screen.
+  // A key still held when the window gets the focus, such as the Return that closed the picker,
+  // arrives as a new press right after it. It was not meant for this screen.
   static constexpr Uint64 FocusSettleNs = SDL_MS_TO_NS(200);
   Uint64 focused_at = 0;
   bool hosted = false;
@@ -533,7 +518,134 @@ struct View::Impl {
     session->add_selected(chosen, refusal);
   }
 
+  bool choosing() const {
+    return system_dialog || own_chooser;
+  }
+
+  void log(const std::string &line) const {
+    if (options.log) {
+      options.log(line);
+    }
+  }
+
+  void choose(DialogRequest request, std::string heading) {
+    system_dialog.reset();
+    own_chooser.reset();
+    chosen.reset();
+    choice = std::move(request);
+    choice_heading = std::move(heading);
+    if (choice.window == nullptr) {
+      choice.window = window;
+    }
+    log("the system's window");
+    system_dialog.emplace(choice);
+  }
+
+  void end_choice(std::vector<std::filesystem::path> paths) {
+    system_dialog.reset();
+    own_chooser.reset();
+    chosen = std::move(paths);
+  }
+
+  void follow_choice() {
+    if (system_dialog) {
+      SystemDialog::Answer answer = system_dialog->answer();
+      switch (answer.state) {
+      case SystemDialog::State::Open:
+        break;
+      case SystemDialog::State::Chosen:
+      case SystemDialog::State::Dismissed:
+        log(answer.paths.empty() ? "the system's window was closed"
+                                 : "the system's window answered");
+        end_choice(std::move(answer.paths));
+        break;
+      case SystemDialog::State::Failed:
+        log("no window of the system's: " + answer.error);
+        system_dialog.reset();
+        own_chooser = std::make_unique<Chooser>(
+            *document, choice, choice_heading, session->config().chooser,
+            [this](const std::string &line) {
+              log(line);
+            },
+            pad_last);
+        break;
+      }
+    }
+    if (own_chooser && own_chooser->answer()) {
+      end_choice(*own_chooser->answer());
+    }
+  }
+
+  // The document as it stands now, ready to be drawn.
+  void lay_out() {
+    follow_choice();
+    context->Update();
+    if (own_chooser && own_chooser->update()) {
+      // A click may have ended it, and the screen under it is back.
+      follow_choice();
+      context->Update();
+    }
+  }
+
+  // While a file or folder is being chosen no press is for the screen under it. True when the event
+  // was only for the choice.
+  bool choice_takes(const SDL_Event &event) {
+    switch (event.type) {
+    case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+      pad_last = true;
+      break;
+    case SDL_EVENT_KEY_DOWN:
+    case SDL_EVENT_MOUSE_BUTTON_DOWN:
+    case SDL_EVENT_FINGER_DOWN:
+      pad_last = false;
+      break;
+    default:
+      break;
+    }
+    if (!choosing()) {
+      return false;
+    }
+    switch (event.type) {
+    case SDL_EVENT_KEY_DOWN:
+      if (event.key.timestamp < focused_at + FocusSettleNs) {
+        return true;
+      }
+      break;
+    case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+    case SDL_EVENT_GAMEPAD_BUTTON_UP:
+    case SDL_EVENT_GAMEPAD_AXIS_MOTION:
+    case SDL_EVENT_MOUSE_WHEEL:
+    case SDL_EVENT_DROP_FILE:
+    case SDL_EVENT_DROP_COMPLETE:
+      break;
+    case SDL_EVENT_MOUSE_BUTTON_DOWN:
+    case SDL_EVENT_MOUSE_BUTTON_UP:
+    case SDL_EVENT_FINGER_DOWN:
+    case SDL_EVENT_FINGER_MOTION:
+    case SDL_EVENT_FINGER_UP:
+      if (own_chooser) {
+        own_chooser->handle_event(event, context->GetDimensions().y);
+        // The rows and buttons are pressed through the document.
+        return false;
+      }
+      return true;
+    case SDL_EVENT_QUIT:
+    case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
+      end_choice({});
+      return false;
+    default:
+      return false;
+    }
+    if (own_chooser) {
+      own_chooser->handle_event(event, context->GetDimensions().y);
+    }
+    return true;
+  }
+
   void handle_event(const SDL_Event &event) {
+    if (choice_takes(event)) {
+      return;
+    }
     switch (event.type) {
     case SDL_EVENT_RENDER_DEVICE_RESET:
       // SDL's renderer lost what its textures held, as when an Android app comes back.
@@ -818,6 +930,8 @@ bool View::open() {
 }
 
 void View::close() {
+  impl_->own_chooser.reset();
+  impl_->system_dialog.reset();
   if (impl_->document != nullptr) {
     impl_->document->Close();
     impl_->document = nullptr;
@@ -878,6 +992,20 @@ bool View::take_data_place_request() {
   return std::exchange(impl_->data_asked, false);
 }
 
+void View::choose(DialogRequest request, std::string heading) {
+  if (impl_->running) {
+    impl_->choose(std::move(request), std::move(heading));
+  }
+}
+
+bool View::choosing() const {
+  return impl_->choosing();
+}
+
+std::optional<std::vector<std::filesystem::path>> View::take_choice() {
+  return std::exchange(impl_->chosen, std::nullopt);
+}
+
 void View::frame() {
   if (!impl_->running) {
     return;
@@ -889,7 +1017,7 @@ void View::frame() {
     }
   }
   impl_->refresh();
-  impl_->context->Update();
+  impl_->lay_out();
   SDL_SetRenderDrawColor(impl_->renderer, 0, 0, 0, 255);
   SDL_RenderClear(impl_->renderer);
   impl_->context->Render();
@@ -921,7 +1049,7 @@ bool View::capture(std::vector<std::uint32_t> &pixels, int &width, int &height) 
   // Draw into the frame that is about to be read: the swap chain's contents
   // after a present are undefined, so a capture that reads the presented
   // buffer would report an empty frame for a screen that rendered fine.
-  impl_->context->Update();
+  impl_->lay_out();
   SDL_SetRenderDrawColor(impl_->renderer, 0, 0, 0, 255);
   SDL_RenderClear(impl_->renderer);
   impl_->context->Render();
