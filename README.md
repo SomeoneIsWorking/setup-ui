@@ -112,6 +112,22 @@ on the screen:
 
 z3d is the first consumer (`app/src/players_data.cpp`, `folder_setup.cpp`, `restart.cpp`).
 
+## Choosing a file or a folder
+
+Choosing is the system's job, with a pad in use too. `setup_ui/system_dialog.h` is an optional, small owner for
+SDL's file window, for a port that has no picker yet or wants to drop its own copy:
+
+```cpp
+const setup_ui::SystemDialog dialog({.kind = setup_ui::DialogRequest::Kind::File, .window = window,
+                                     .filters = {{"Disc image", "chd;cue;bin"}, {"All files", "*"}}});
+// each time round the port's event loop:
+const auto answer = dialog.answer();  // Open, Chosen, Dismissed or Failed
+```
+
+`Failed` means that the system has no such window; only then does a port show a chooser of its own. A test run
+sets `SDL_FILE_DIALOG_DRIVER=none` in the environment, so that it never opens one on somebody's desktop. An
+Android port that needs a folder keeps its own picker: SDL has none for folders there.
+
 ## Adopting this in a port
 
 A port that makes a player find a ROM, disc image, or install on their own —

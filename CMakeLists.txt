@@ -142,6 +142,7 @@ add_custom_command(
 add_library(setup_ui STATIC
     src/data_place.cpp
     src/session.cpp
+    src/system_dialog.cpp
     src/view.cpp
     src/rml_sdl_renderer.cpp
     "${SETUP_UI_GENERATED_DIR}/assets.cpp")
@@ -175,4 +176,7 @@ if(PROJECT_IS_TOP_LEVEL AND NOT CMAKE_CROSSCOMPILING)
     add_executable(data_place_tests tests/test_data_place.cpp)
     target_link_libraries(data_place_tests PRIVATE setup_ui)
     add_test(NAME data_place_tests COMMAND data_place_tests)
+    add_executable(system_dialog_tests tests/test_system_dialog.cpp)
+    target_link_libraries(system_dialog_tests PRIVATE setup_ui)
+    add_test(NAME system_dialog_tests COMMAND system_dialog_tests)
 endif()
