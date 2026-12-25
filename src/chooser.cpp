@@ -140,13 +140,17 @@ void Chooser::selected() {
 }
 
 void Chooser::move(std::ptrdiff_t by, bool wrap) {
+  const std::size_t before = list_.selected();
   list_.move(by, wrap);
   // The selected row stays in sight.
   first_ = std::min(first_, list_.selected());
   if (room_ > 0 && list_.selected() >= first_ + room_) {
     first_ = list_.selected() + 1 - room_;
   }
-  selected();
+  changed_ = true;
+  if (list_.selected() != before) {
+    selected();
+  }
 }
 
 void Chooser::scroll(std::ptrdiff_t rows) {

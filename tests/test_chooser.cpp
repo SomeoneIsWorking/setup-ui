@@ -214,6 +214,8 @@ void test_a_pad_alone(const fs::path &root) {
                .filters = {{"Disc images", "chd;cue"}, {"All files", "*"}}});
   CHECK(page.view.choosing());
   CHECK(page.last("row .."));
+  // Each row is told once, which an input test counts on.
+  CHECK(std::ranges::count(page.log, "row ..") == 1);
   page.shot("file-pad");
   for (int i = 0; i < 3; ++i) {
     page.button(SDL_GAMEPAD_BUTTON_DPAD_DOWN);
