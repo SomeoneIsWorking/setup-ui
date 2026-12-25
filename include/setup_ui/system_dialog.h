@@ -32,9 +32,9 @@ struct DialogRequest {
   // The window it belongs to, or none.
   SDL_Window *window = nullptr;
   // Where it opens; empty leaves that to the system.
-  std::filesystem::path start;
+  std::filesystem::path start = {};
   // For files only.
-  std::vector<DialogFilter> filters;
+  std::vector<DialogFilter> filters = {};
 };
 
 class SystemDialog {
