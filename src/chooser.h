@@ -40,6 +40,8 @@ public:
   bool update();
   // Once the player is done: what they chose, or nothing at all when they gave up.
   const std::optional<std::vector<std::filesystem::path>> &answer() const;
+  // The folder on the page.
+  const std::filesystem::path &folder() const;
 
   void ProcessEvent(Rml::Event &event) override;
 

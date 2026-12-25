@@ -75,6 +75,11 @@ void test_answers(const fs::path &dir) {
   fs::remove(dir / "answer");
   answer = wait(SystemDialog({}));
   check(answer.state == State::Dismissed && answer.paths.empty(), "closing it chooses nothing");
+
+  // SDL hands over what an empty line stands for: one name without a letter.
+  write(dir / "answer", "\n");
+  answer = wait(SystemDialog({}));
+  check(answer.state == State::Dismissed && answer.paths.empty(), "an empty name is no choice");
 }
 
 void test_dropped_before_the_answer(const fs::path &dir) {

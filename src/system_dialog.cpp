@@ -37,7 +37,10 @@ struct SystemDialog::Shared {
       for (; *chosen != nullptr; ++chosen) {
         // UTF-8 on every system.
         const std::string_view name = *chosen;
-        answer.paths.emplace_back(std::u8string(name.begin(), name.end()));
+        // SDL names one empty file when zenity is closed without a choice.
+        if (!name.empty()) {
+          answer.paths.emplace_back(std::u8string(name.begin(), name.end()));
+        }
       }
       answer.state = answer.paths.empty() ? State::Dismissed : State::Chosen;
     }

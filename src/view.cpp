@@ -341,6 +341,8 @@ struct View::Impl {
   // A file or folder being chosen: in the system's window, or, where there is none, on this screen.
   DialogRequest choice;
   std::string choice_heading;
+  // Where the last one ended, for a request that names no folder.
+  std::filesystem::path choice_folder;
   std::optional<SystemDialog> system_dialog;
   std::unique_ptr<Chooser> own_chooser;
   std::optional<std::vector<std::filesystem::path>> chosen;
@@ -534,6 +536,9 @@ struct View::Impl {
     chosen.reset();
     choice = std::move(request);
     choice_heading = std::move(heading);
+    if (choice.start.empty()) {
+      choice.start = choice_folder;
+    }
     if (choice.window == nullptr) {
       choice.window = window;
     }
@@ -542,6 +547,12 @@ struct View::Impl {
   }
 
   void end_choice(std::vector<std::filesystem::path> paths) {
+    if (own_chooser) {
+      choice_folder = own_chooser->folder();
+    } else if (!paths.empty()) {
+      choice_folder =
+          choice.kind == DialogRequest::Kind::Folder ? paths.front() : paths.front().parent_path();
+    }
     system_dialog.reset();
     own_chooser.reset();
     chosen = std::move(paths);

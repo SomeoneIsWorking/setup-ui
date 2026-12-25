@@ -230,6 +230,21 @@ void test_a_pad_alone(const fs::path &root) {
   CHECK(!page.view.choosing());
   CHECK(page.view.take_choice() == Chosen({root / "Games" / "notes.txt"}));
   CHECK(!page.view.take_choice());
+  page.log.clear();
+  // The next one opens where that one ended, unless the port says where.
+  page.choose({.kind = DialogRequest::Kind::File});
+  CHECK(std::ranges::find(page.log, "in " + (root / "Games").string() + " (2 folders, 3 files)") !=
+        page.log.end());
+  CHECK(page.last("row .."));
+  page.button(SDL_GAMEPAD_BUTTON_EAST);
+  page.button(SDL_GAMEPAD_BUTTON_NORTH);
+  CHECK(page.view.take_choice() == Chosen(std::vector<fs::path>{}));
+  page.log.clear();
+  page.choose({.kind = DialogRequest::Kind::Folder});
+  CHECK(std::ranges::find(page.log, "in " + root.string() + " (2 folders, 0 files)") !=
+        page.log.end());
+  page.button(SDL_GAMEPAD_BUTTON_NORTH);
+  CHECK(page.view.take_choice().has_value());
   // The screen under it heard none of that, and answers again now.
   CHECK(page.view.poll().empty());
   page.button(SDL_GAMEPAD_BUTTON_EAST);

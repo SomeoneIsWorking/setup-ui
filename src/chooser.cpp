@@ -108,6 +108,10 @@ const std::optional<std::vector<std::filesystem::path>> &Chooser::answer() const
   return answer_;
 }
 
+const std::filesystem::path &Chooser::folder() const {
+  return list_.folder();
+}
+
 void Chooser::finish(std::vector<std::filesystem::path> chosen) {
   if (done_) {
     return;
