@@ -209,7 +209,7 @@ void test_a_second_step_has_its_own_words() {
   Screen screen({});
   screen.at(0, 0);
   const std::vector<std::uint32_t> first = screen.pixels;
-  Config words = screen.session.config();
+  setup_ui::Config words = screen.session.config();
   const std::string before = std::exchange(words.browse_label, "Choose the ZIP");
   words.files.clear();
   screen.session.reword(words);
