@@ -260,8 +260,8 @@ public:
   bool take_data_place_request();
   // Lets the player choose a file or a folder: in the system's own window, or, where it has none,
   // in a list on this screen that a gamepad alone can work, under `heading`. The request's window
-  // may stay null. The port goes on with its loop; nothing pressed meanwhile is a Request, and
-  // closing the window gives up the choice.
+  // may stay null; without a start it opens where the last one ended. The port goes on with its
+  // loop; nothing pressed meanwhile is a Request, and closing the window gives up the choice.
   void choose(DialogRequest request, std::string heading);
   bool choosing() const;
   // Once, when the player is done: what they chose, or an empty list when they gave up.

@@ -131,7 +131,8 @@ if (const auto chosen = view.take_choice(); chosen && !chosen->empty())
 `choose` opens the system's window. Where the system has none, it shows a list on the screen instead, which a
 gamepad alone can work: up and down, the shoulders for ten rows, south opens or picks, east goes up, west or Start
 takes the folder or the files marked, Select shows the other kind of files, north gives up. `Config::chooser` holds
-its words and `ViewOptions::log` hears what it does. `Kind::Files` and `Kind::Folder` choose several files or a folder.
+its words and `ViewOptions::log` hears what it does. `Kind::Files` and `Kind::Folder` choose several files or a folder. A request
+without a `start` opens in the folder the last one ended in, so a refused file is no walk from the home folder.
 
 A port without this screen uses `setup_ui/system_dialog.h` directly: `SystemDialog` opens the window and `answer()`
 says Open, Chosen, Dismissed or Failed (no such window there).
