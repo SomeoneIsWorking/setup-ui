@@ -36,6 +36,7 @@ one-selection shape for its Little Fighter 2 install.
 | S017 | A port asks the system's own window for a file, several, or a folder, and learns when there is none to show | partial | `tests/test_system_dialog.cpp` through SDL's Linux path with a stand-in for `zenity`. Gap: not seen on Windows, macOS or the real portal yet | G001 |
 | S018 | Where the system has no file window, a list on the screen lets the player choose a file, several, or a folder, with a gamepad alone, the keys, the mouse or a finger | verified | `tests/test_chooser.cpp`: each driven through `View::choose`, frames looked at from 960x540 to 2340x1080 | G001 |
 | S019 | A port shows a refusal in its own words without passing a selection | verified | `test_a_port_refuses_in_its_own_words` in `tests/test_setup_ui.cpp` | G001 |
+| S020 | The title's own picture fills the screen with its emblem beside the state: one headline, one sentence, one filled button, at most one outlined one; one layout, each title giving picture, emblem and accent colour, and a title that gives none still looks finished | missing | Asked for on 2026-12-26 (the user dislikes the present screen; "maybe" for every port). Drawing and design: xmen2 `docs/plans/0267-a-new-look-for-setup.md`, built from there; X-Men Legends II shows it first, the other ports after the user's yes | G001 |
 
 ## Not applicable here
 
