@@ -4,12 +4,15 @@
 // SDL_Renderer. Every host this port targets already presents through
 // SDL_Renderer, so the setup screen uses the same path instead of creating a
 // second graphics context. Geometry is drawn with SDL_RenderGeometry; the
-// scissor region maps to SDL_RenderSetClipRect.
+// scissor region maps to SDL_RenderSetClipRect. On SDL's software renderer the
+// frame is drawn on a SoftCanvas instead (begin and canvas).
 //
 // Unsupported RmlUi features (clip masks, layers, filters) keep their default
 // no-op behaviour, which is why the setup stylesheet avoids box shadows and
 // other decorators that need them.
 #pragma once
+
+#include "soft_canvas.h"
 
 #include <RmlUi/Core/RenderInterface.h>
 #include <SDL3/SDL_render.h>
@@ -51,6 +54,16 @@ public:
   std::size_t draw_calls() const {
     return draw_calls_;
   }
+  // Whether frames go to the canvas; begin() clears it for the next one.
+  bool soft() const {
+    return soft_;
+  }
+  void begin(int width, int height) {
+    canvas_.clear(width, height);
+  }
+  const SoftCanvas &canvas() const {
+    return canvas_;
+  }
   void reset_counters() {
     geometry_created_ = 0;
     draw_calls_ = 0;
@@ -60,16 +73,24 @@ private:
   // Complete here: an unordered_map of an incomplete type is rejected by
   // libstdc++ 11.
   struct Geometry {
-    std::vector<SDL_Vertex> vertices;
+    std::vector<Rml::Vertex> vertices;
     std::vector<int> indices;
+  };
+  struct Texture {
+    SDL_Texture *texture = nullptr;
+    // The pixels themselves, for the canvas.
+    SoftImage image;
   };
 
   SDL_Renderer *renderer_;
+  bool soft_ = false;
+  SoftCanvas canvas_;
+  std::vector<SDL_Vertex> moved_;
   // Handles are plain integers owned by this table: RmlUi's handle type is an
   // integer, so geometry and textures are addressed through lookups rather
   // than by casting pointers into handles.
   std::unordered_map<Rml::CompiledGeometryHandle, Geometry> geometry_;
-  std::vector<SDL_Texture *> textures_;
+  std::vector<Texture> textures_;
   Rml::CompiledGeometryHandle next_geometry_ = 1;
   std::size_t geometry_created_ = 0;
   std::size_t draw_calls_ = 0;

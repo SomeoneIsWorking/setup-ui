@@ -142,9 +142,13 @@ add_custom_command(
 add_library(setup_ui STATIC
     src/chooser.cpp
     src/data_place.cpp
+    src/document.cpp
     src/file_list.cpp
+    src/focus.cpp
+    src/fonts.cpp
     src/markup.cpp
     src/session.cpp
+    src/soft_canvas.cpp
     src/system_dialog.cpp
     src/view.cpp
     src/rml_sdl_renderer.cpp
@@ -171,6 +175,8 @@ target_compile_options(setup_ui PRIVATE -Wall -Wextra -Wpedantic)
 # consumer build (Android, the browser) links the library, not the test binary.
 if(PROJECT_IS_TOP_LEVEL AND NOT CMAKE_CROSSCOMPILING)
     enable_testing()
+    add_executable(setup_ui_preview tools/preview.cpp)
+    target_link_libraries(setup_ui_preview PRIVATE setup_ui)
     add_executable(setup_ui_tests tests/test_setup_ui.cpp)
     target_link_libraries(setup_ui_tests PRIVATE setup_ui)
     target_include_directories(setup_ui_tests PRIVATE
@@ -186,4 +192,8 @@ if(PROJECT_IS_TOP_LEVEL AND NOT CMAKE_CROSSCOMPILING)
     target_link_libraries(chooser_tests PRIVATE setup_ui)
     target_include_directories(chooser_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
     add_test(NAME chooser_tests COMMAND chooser_tests)
+    add_executable(design_tests tests/test_design.cpp)
+    target_link_libraries(design_tests PRIVATE setup_ui)
+    target_include_directories(design_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+    add_test(NAME design_tests COMMAND design_tests)
 endif()

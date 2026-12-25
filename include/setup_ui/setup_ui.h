@@ -25,6 +25,7 @@
 // Everything here runs on the thread that owns the SDL window.
 #pragma once
 
+#include "setup_ui/design.h"
 #include "setup_ui/system_dialog.h"
 
 #include <cstdint>
@@ -112,6 +113,21 @@ struct Config {
   std::string data_place;
   std::string data_place_label = "Keep them somewhere else";
   ChooserText chooser;
+  // The heading while the reason of a refusal, the accepted set or a copy is on the screen. Empty
+  // keeps `title`.
+  std::string refused_title;
+  std::string accepted_title;
+  std::string copying_title;
+  // Takes the place of `message` during a copy.
+  std::string copying_message;
+  // A second way to go on, beside the choose button (View::take_second_request). Empty shows none.
+  std::string second_label;
+  // A button that dismisses the screen, for a port that opens it again from its own menus. Empty
+  // leaves that to Esc, a pad's east button and the window.
+  std::string cancel_label;
+  // The switch that shows `hint` beside a refusal, and its words while it is shown.
+  std::string details_label = "Show file details";
+  std::string details_hide_label = "Hide file details";
 };
 
 // One required row as the screen shows it.
@@ -184,8 +200,11 @@ public:
   // The last selection held a file that was refused and the set is not complete, or the port
   // refused it (refuse()).
   bool selection_refused() const;
-  double progress() const;            // 0..1 bytes staged for the current copy
-  void set_progress(double fraction); // consumer copy progress (0..1)
+  double progress() const; // 0..1 bytes staged for the current copy
+  // Consumer copy progress (0..1), with words under the bar ("1.86 GB of 3.00 GB"). Above zero the
+  // screen shows the copy and no button; a refusal or reset() ends it.
+  void set_progress(double fraction, std::string text = {});
+  const std::string &progress_text() const;
   const std::string &staging_directory() const;
 
   // Removes the staging directories an earlier session left behind. A session
@@ -214,9 +233,11 @@ struct ViewOptions {
   int width = 960;
   int height = 540;
   bool resizable = true;
-  // Font used by the screen. Empty selects the first usable system font; a
-  // consumer may name an exact file it ships.
+  // Font used by the screen: a file, or the name of one in `design.files`.
+  // Empty selects the first usable system font.
   std::string font_path;
+  // Its bold face, for headings and the main button. Empty uses the one above.
+  std::string bold_font_path;
   // dp ratio. Zero follows the host display scale (the normal case); a value
   // pins it, which is how a phone-sized screen is reproduced on a desktop for
   // verification.
@@ -233,6 +254,8 @@ struct ViewOptions {
   // ignores the window fields above, and reads no events of its own: the
   // consumer's event loop hands each one to View::handle_event.
   SDL_Renderer *host_renderer = nullptr;
+  // The title's own look, or its own document (design.h).
+  Design design;
   // Told what View::choose does, a line each, for the port's log and its input tests.
   std::function<void(const std::string &line)> log = nullptr;
 };
@@ -258,6 +281,8 @@ public:
   // button, Tab or a gamepad's north button. Apart from Request, so that a port without the choice
   // has no kind to handle.
   bool take_data_place_request();
+  // Whether the player asked for the config's second way since the last call, by its button.
+  bool take_second_request();
   // Lets the player choose a file or a folder: in the system's own window, or, where it has none,
   // in a list on this screen that a gamepad alone can work, under `heading`. The request's window
   // may stay null; without a start it opens where the last one ended. The port goes on with its
@@ -269,8 +294,9 @@ public:
   // Renders one frame and processes input. Cheap enough to call every frame.
   void frame();
   // One event of the consumer's own loop, for a view on a host renderer. A
-  // gamepad's south button or Start asks what Return does, its east button
-  // dismisses the screen.
+  // gamepad's south button or Start asks what Return does: it presses the
+  // lit button, which its stick or cross and the arrow keys move. Its east
+  // button dismisses the screen.
   void handle_event(const SDL_Event &event);
 
   // Ends the loop after the consumer finished starting from an accepted set.

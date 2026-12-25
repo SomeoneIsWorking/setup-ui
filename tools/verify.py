@@ -12,16 +12,22 @@ ROOT = Path(__file__).resolve().parents[1]
 TIDY_SOURCES = (
     "src/chooser.cpp",
     "src/data_place.cpp",
+    "src/document.cpp",
     "src/file_list.cpp",
+    "src/focus.cpp",
+    "src/fonts.cpp",
     "src/markup.cpp",
     "src/session.cpp",
+    "src/soft_canvas.cpp",
     "src/system_dialog.cpp",
     "src/view.cpp",
     "src/rml_sdl_renderer.cpp",
     "tests/test_chooser.cpp",
     "tests/test_data_place.cpp",
+    "tests/test_design.cpp",
     "tests/test_setup_ui.cpp",
     "tests/test_system_dialog.cpp",
+    "tools/preview.cpp",
 )
 
 

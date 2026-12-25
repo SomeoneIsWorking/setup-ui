@@ -4,12 +4,15 @@
 // Ownership: this file owns the window, renderer, RmlUi context, input
 // translation, and DOM updates. It creates no second graphics context and no
 // browser; the same SDL_Renderer path the game presents through draws the
-// screen. The document is the shared setup.rml/setup.rcss pair embedded at
-// build time; wording and rows come from the Session's config.
+// screen. The document is the built-in setup.rml/setup.rcss pair or
+// the title's own (document.h); wording and rows come from the Session's config.
 #include "setup_ui/setup_ui.h"
 
-#include "assets.h"
 #include "chooser.h"
+#include "document.h"
+#include "file_interface.h"
+#include "focus.h"
+#include "fonts.h"
 #include "markup.h"
 #include "rml_sdl_renderer.h"
 
@@ -17,155 +20,19 @@
 
 #include <SDL3/SDL.h>
 
-#if defined(_WIN32)
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#include <windows.h>
-#endif
-
 #include <algorithm>
-#include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
-#include <fstream>
+#include <list>
 #include <optional>
-#include <sstream>
+#include <string>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
 namespace setup_ui {
 namespace {
-
-// Serves the embedded document pair to RmlUi and falls back to the real
-// filesystem for anything else the library asks for (fonts, in particular).
-class SetupFileInterface final : public Rml::FileInterface {
-public:
-  // RmlUi addresses open files with an integer handle; this table owns the
-  // streams rather than casting stream pointers into handles.
-  Rml::FileHandle Open(const Rml::String &path) override {
-    const Rml::String leaf = leaf_name(path);
-    std::unique_ptr<Base> stream;
-    if (leaf == "setup.rml") {
-      stream = std::make_unique<MemoryFile>(std::string(assets::kDocumentRml));
-    } else if (leaf == "setup.rcss") {
-      stream = std::make_unique<MemoryFile>(std::string(assets::kDocumentRcss));
-    } else {
-      auto file = std::make_unique<FileFile>(std::ifstream(path, std::ios::binary));
-      if (!file->file) {
-        return 0;
-      }
-      stream = std::move(file);
-    }
-    files_.push_back(std::move(stream));
-    return static_cast<Rml::FileHandle>(files_.size());
-  }
-
-  void Close(Rml::FileHandle file) override {
-    if (file == 0 || file > files_.size()) {
-      return;
-    }
-    files_[static_cast<std::size_t>(file - 1)].reset();
-  }
-
-  // RmlUi's own signature; the parameter order is fixed by the library.
-  // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
-  std::size_t Read(void *buffer, std::size_t size, Rml::FileHandle file) override {
-    Base *stream = lookup(file);
-    return stream != nullptr ? stream->Read(static_cast<char *>(buffer), size) : 0;
-  }
-
-  // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
-  bool Seek(Rml::FileHandle file, long offset, int origin) override {
-    Base *stream = lookup(file);
-    return stream != nullptr && stream->Seek(offset, origin);
-  }
-
-  std::size_t Tell(Rml::FileHandle file) override {
-    const Base *stream = lookup(file);
-    return stream != nullptr ? stream->Tell() : 0;
-  }
-
-private:
-  struct Base {
-    virtual ~Base() = default;
-    virtual std::size_t Read(char *buffer, std::size_t size) = 0;
-    virtual bool Seek(long offset, int origin) = 0;
-    virtual std::size_t Tell() const = 0;
-  };
-
-  struct MemoryFile final : Base {
-    explicit MemoryFile(std::string contents) : data(std::move(contents)) {
-    }
-    std::size_t Read(char *buffer, std::size_t size) override {
-      const std::size_t available = data.size() - position;
-      const std::size_t count = std::min(size, available);
-      std::copy_n(data.data() + position, count, buffer);
-      position += count;
-      return count;
-    }
-    // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
-    bool Seek(long offset, int origin) override {
-      long target = offset;
-      if (origin == SEEK_CUR) {
-        target = static_cast<long>(position) + offset;
-      } else if (origin == SEEK_END) {
-        target = static_cast<long>(data.size()) + offset;
-      }
-      if (target < 0 || static_cast<std::size_t>(target) > data.size()) {
-        return false;
-      }
-      position = static_cast<std::size_t>(target);
-      return true;
-    }
-    std::size_t Tell() const override {
-      return position;
-    }
-    std::string data;
-    std::size_t position = 0;
-  };
-
-  struct FileFile final : Base {
-    explicit FileFile(std::ifstream stream) : file(std::move(stream)) {
-    }
-    std::ifstream file;
-    std::size_t Read(char *buffer, std::size_t size) override {
-      file.read(buffer, static_cast<std::streamsize>(size));
-      return static_cast<std::size_t>(file.gcount());
-    }
-    // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
-    bool Seek(long offset, int origin) override {
-      file.clear();
-      file.seekg(offset, origin == SEEK_CUR   ? std::ios::cur
-                         : origin == SEEK_END ? std::ios::end
-                                              : std::ios::beg);
-      return static_cast<bool>(file);
-    }
-    std::size_t Tell() const override {
-      auto &mutable_file = const_cast<std::ifstream &>(file);
-      return static_cast<std::size_t>(mutable_file.tellg());
-    }
-  };
-
-  // The table of open streams: RmlUi's file handles are integers, so streams
-  // are looked up rather than cast into handles.
-  std::vector<std::unique_ptr<Base>> files_;
-
-  Base *lookup(Rml::FileHandle handle) const {
-    if (handle == 0 || handle > files_.size()) {
-      return nullptr;
-    }
-    return files_[static_cast<std::size_t>(handle - 1)].get();
-  }
-
-  static Rml::String leaf_name(const Rml::String &path) {
-    const std::size_t separator = path.find_last_of("/\\");
-    return separator == Rml::String::npos ? path : path.substr(separator + 1);
-  }
-};
 
 class SetupSystemInterface final : public Rml::SystemInterface {
 public:
@@ -212,67 +79,6 @@ std::string lines(const std::string &text) {
   return shown;
 }
 
-// The first usable system UI font. A consumer that ships its own passes an
-// explicit path instead; failing to find any font is reported, never ignored.
-// Reads a whole file. A font face is registered from its bytes, so a partial
-// read has to be a refusal and not a shorter face.
-bool read_file_bytes(const std::string &path, std::vector<Rml::byte> &bytes) {
-  bytes.clear();
-  std::ifstream stream(path, std::ios::binary | std::ios::ate);
-  if (!stream) {
-    return false;
-  }
-  const std::streamoff size = stream.tellg();
-  if (size <= 0) {
-    return false;
-  }
-  bytes.resize(static_cast<std::size_t>(size));
-  stream.seekg(0);
-  stream.read(reinterpret_cast<char *>(bytes.data()), size);
-  return static_cast<std::streamoff>(stream.gcount()) == size;
-}
-
-std::string default_font_path() {
-#if defined(_WIN32)
-  // Shipped in <Windows directory>\Fonts by every Windows release since Vista.
-  static constexpr const wchar_t *kCandidates[] = {L"segoeui.ttf", L"arial.ttf", L"tahoma.ttf"};
-  std::wstring windows(MAX_PATH, L'\0');
-  const UINT length = GetWindowsDirectoryW(windows.data(), static_cast<UINT>(windows.size()));
-  if (length == 0 || length >= windows.size()) {
-    return {};
-  }
-  windows.resize(length);
-  const std::filesystem::path fonts = std::filesystem::path(windows) / L"Fonts";
-  for (const wchar_t *candidate : kCandidates) {
-    const std::filesystem::path font = fonts / candidate;
-    std::ifstream file(font, std::ios::binary);
-    if (file) {
-      return font.string();
-    }
-  }
-  return {};
-#else
-  static constexpr const char *kCandidates[] = {
-      "/system/fonts/Roboto-Regular.ttf",
-      "/usr/share/fonts/dejavu/DejaVuSans.ttf",
-      "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-      "/usr/share/fonts/TTF/DejaVuSans.ttf",
-      "/usr/share/fonts/dejavu-sans-fonts/DejaVuSans.ttf",
-      "/usr/share/fonts/liberation-sans-fonts/LiberationSans-Regular.ttf",
-      "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
-      "/usr/share/fonts/noto-sans/NotoSans-Regular.ttf",
-      "/Library/Fonts/Arial.ttf",
-      "/System/Library/Fonts/Helvetica.ttc"};
-  for (const char *candidate : kCandidates) {
-    std::ifstream file(candidate, std::ios::binary);
-    if (file) {
-      return candidate;
-    }
-  }
-  return {};
-#endif
-}
-
 class ButtonListener final : public Rml::EventListener {
 public:
   ButtonListener(std::vector<Request> &queue, RequestKind kind) : queue_(queue), kind_(kind) {
@@ -313,30 +119,67 @@ struct View::Impl {
   std::unique_ptr<SetupFileInterface> file_interface;
   Rml::Context *context = nullptr;
   Rml::ElementDocument *document = nullptr;
-  Rml::Element *title = nullptr;
-  Rml::Element *message = nullptr;
-  Rml::Element *hint = nullptr;
-  Rml::Element *footer = nullptr;
-  Rml::Element *browse = nullptr;
-  Rml::Element *rows = nullptr;
-  Rml::Element *status = nullptr;
-  Rml::Element *start = nullptr;
-  Rml::Element *again = nullptr;
-  Rml::Element *chooser = nullptr;
-  Rml::Element *progress = nullptr;
-  Rml::Element *data = nullptr;
-  Rml::Element *data_place = nullptr;
-  Rml::Element *data_change = nullptr;
-  Rml::Element *progress_fill = nullptr;
+  // The stylesheet names the family itself so the screen does not depend on whatever family name a
+  // font file happens to carry. The face is registered from bytes rather than from the path: naming
+  // a family for a path is a newer RmlUi overload than some consumers pin, and every version a
+  // consumer builds against has this one.
+  bool load_font(const std::string &font, Rml::Style::FontWeight weight) {
+    std::vector<Rml::byte> &data = font_data.emplace_back();
+    if (const std::string *own = design->file(font)) {
+      data.assign(own->begin(), own->end());
+    } else if (!read_file_bytes(font, data)) {
+      error = "the UI font could not be read: " + font;
+      return false;
+    }
+    if (!Rml::LoadFontFace(Rml::Span<const Rml::byte>(data.data(), data.size()), "setup",
+                           Rml::Style::FontStyle::Normal, weight,
+                           weight == Rml::Style::FontWeight::Normal)) {
+      error = "the UI font could not be loaded: " + font;
+      return false;
+    }
+    return true;
+  }
+
+  // The document's parts, by their ids; a title's own document may leave any out.
+  struct Parts {
+    Rml::Element *screen = nullptr;
+    Rml::Element *title = nullptr;
+    Rml::Element *message = nullptr;
+    Rml::Element *hint = nullptr;
+    Rml::Element *footer = nullptr;
+    Rml::Element *browse = nullptr;
+    Rml::Element *second = nullptr;
+    Rml::Element *details = nullptr;
+    Rml::Element *cancel = nullptr;
+    Rml::Element *rows = nullptr;
+    Rml::Element *status = nullptr;
+    Rml::Element *start = nullptr;
+    Rml::Element *again = nullptr;
+    Rml::Element *data = nullptr;
+    Rml::Element *data_place = nullptr;
+    Rml::Element *data_change = nullptr;
+    Rml::Element *progress = nullptr;
+    Rml::Element *progress_fill = nullptr;
+    Rml::Element *progress_text = nullptr;
+    Rml::Element *progress_share = nullptr;
+  } parts;
+  std::unique_ptr<Document> design;
+  // What each part shows, so that a frame lays out only what changed.
+  std::unordered_map<Rml::Element *, std::string> shown;
+  ButtonFocus focus;
+  // The state the lit button was chosen for; another one starts at its own main button.
+  std::string state;
+  bool details_open = false;
+  bool refocus = true;
+  // Whether a pad or the keys were used last, whose player has to see the lit button.
+  bool keys_last = false;
   std::vector<Request> queue;
   // The face is registered from these bytes, which RmlUi may read for as long
   // as the face is loaded, so they outlive it here.
-  std::vector<Rml::byte> font_data;
-  std::unique_ptr<ButtonListener> browse_listener;
-  std::unique_ptr<ButtonListener> start_listener;
-  std::unique_ptr<ButtonListener> cancel_listener;
-  std::unique_ptr<ButtonListener> again_listener;
-  std::unique_ptr<FlagListener> data_listener;
+  std::list<std::vector<Rml::byte>> font_data;
+  std::vector<std::unique_ptr<Rml::EventListener>> listeners;
+  bool second_asked = false;
+  bool details_pressed = false;
   bool data_asked = false;
   // A file or folder being chosen: in the system's window, or, where there is none, on this screen.
   DialogRequest choice;
@@ -351,6 +194,15 @@ struct View::Impl {
   std::string error;
   bool owns_sdl_video = false;
   bool owns_gamepads = false;
+  // The screen is drawn at twice its size and halved where a pixel can be seen, which smooths every
+  // slanted and round edge.
+  int fineness = 1;
+  float display_scale = 1.0F;
+  SDL_Texture *fine = nullptr;
+  // How far a finger has dragged since it went down, in context pixels.
+  float drag_from = 0.0F;
+  bool dragging = false;
+  bool stick_held = false;
   // Gamepads this view opened; a hosted view reads the ones its consumer opened.
   std::vector<SDL_Gamepad *> gamepads;
   // The files of a drop still being delivered.
@@ -363,97 +215,186 @@ struct View::Impl {
   bool running = false;
   bool rml_initialised = false;
 
-  void apply_static_text() {
-    const Config &config = session->config();
-    if (title != nullptr) {
-      title->SetInnerRML(escape(config.title));
-    }
-    if (message != nullptr) {
-      message->SetInnerRML(escape(config.message));
-    }
-    if (hint != nullptr) {
-      hint->SetInnerRML(lines(config.hint));
-    }
-    if (footer != nullptr) {
-      footer->SetInnerRML(escape(config.footer));
-    }
-    if (browse != nullptr) {
-      browse->SetInnerRML(escape(config.browse_label));
-    }
-    if (again != nullptr) {
-      again->SetInnerRML(escape(config.again_label));
-    }
-    if (data != nullptr) {
-      data->SetClass("shown", !config.data_place.empty());
-    }
-    if (data_place != nullptr) {
-      data_place->SetInnerRML(lines(config.data_place));
-    }
-    if (data_change != nullptr) {
-      data_change->SetInnerRML(escape(config.data_place_label));
+  void find_parts() {
+    const auto find = [this](const char *id) {
+      return document->GetElementById(id);
+    };
+    parts.screen = find("screen");
+    parts.title = find("title");
+    parts.message = find("message");
+    parts.hint = find("hint");
+    parts.footer = find("footer");
+    parts.browse = find("browse");
+    parts.second = find("second");
+    parts.details = find("details-toggle");
+    parts.cancel = find("cancel");
+    parts.rows = find("rows");
+    parts.status = find("status");
+    parts.start = find("start");
+    parts.again = find("again");
+    parts.data = find("data");
+    parts.data_place = find("data-place");
+    parts.data_change = find("data-change");
+    parts.progress = find("progress");
+    parts.progress_fill = find("progress-fill");
+    parts.progress_text = find("progress-text");
+    parts.progress_share = find("progress-share");
+  }
+
+  void listen(Rml::Element *element, std::unique_ptr<Rml::EventListener> listener) {
+    if (element != nullptr) {
+      element->AddEventListener(Rml::EventId::Click, listener.get());
+      listeners.push_back(std::move(listener));
+      focus.add(element);
     }
   }
 
-  void rebuild_rows() {
-    if (rows == nullptr || document == nullptr) {
+  void listen_to_buttons() {
+    const auto asks = [this](RequestKind kind) {
+      return std::make_unique<ButtonListener>(queue, kind);
+    };
+    listen(parts.browse, asks(RequestKind::Browse));
+    listen(parts.start, asks(RequestKind::Start));
+    listen(parts.again, asks(RequestKind::Browse));
+    listen(parts.cancel, asks(RequestKind::Cancel));
+    listen(parts.second, std::make_unique<FlagListener>(second_asked));
+    listen(parts.details, std::make_unique<FlagListener>(details_pressed));
+    listen(parts.data_change, std::make_unique<FlagListener>(data_asked));
+  }
+
+  // `markup` is shown as it is; an unchanged one is left alone.
+  void show(Rml::Element *element, const std::string &markup) {
+    if (element == nullptr) {
       return;
     }
-    rows->SetInnerRML("");
-    for (const Entry &entry : session->entries()) {
-      Rml::ElementPtr row = document->CreateElement("div");
-      row->SetClass("row", true);
-      row->SetClass("provided", entry.provided);
-      auto *row_element = rows->AppendChild(std::move(row));
-      if (row_element == nullptr) {
-        continue;
+    const auto [found, first] = shown.try_emplace(element);
+    if (first || found->second != markup) {
+      found->second = markup;
+      element->SetInnerRML(markup);
+      // A stylesheet gives an empty one no room.
+      element->SetClass("empty", markup.empty());
+    }
+  }
+
+  static void set_class(Rml::Element *element, const char *name, bool on) {
+    if (element != nullptr) {
+      element->SetClass(name, on);
+    }
+  }
+
+  void show_pictures() {
+    const Design &look = design->design();
+    const auto picture = [this](const char *id, const std::string &name, const std::string &fit) {
+      Rml::Element *element = document->GetElementById(id);
+      if (element != nullptr && !name.empty()) {
+        element->SetProperty("decorator", "image(\"" + name + "\" " + fit + ")");
       }
-      Rml::ElementPtr mark = document->CreateElement("span");
-      mark->SetClass("mark", true);
-      row_element->AppendChild(std::move(mark));
-      Rml::ElementPtr label = document->CreateElement("span");
-      label->SetClass("label", true);
-      label->SetInnerRML(escape(entry.spec.label));
-      row_element->AppendChild(std::move(label));
+    };
+    picture("backdrop", look.picture, "cover " + look.picture_align);
+    picture("emblem", look.emblem, "contain center center");
+    document->SetClass("pictured", !look.picture.empty());
+    document->SetClass("emblem", !look.emblem.empty());
+  }
+
+  void apply_static_text() {
+    const Config &config = session->config();
+    show(parts.footer, escape(config.footer));
+    show(parts.hint, lines(config.hint));
+    show(parts.browse, escape(config.browse_label));
+    show(parts.second, escape(config.second_label));
+    show(parts.again, escape(config.again_label));
+    show(parts.cancel, escape(config.cancel_label));
+    show(parts.data_place, lines(config.data_place));
+    show(parts.data_change, escape(config.data_place_label));
+    set_class(parts.data, "shown", !config.data_place.empty());
+  }
+
+  void show_rows() {
+    if (parts.rows == nullptr) {
+      return;
+    }
+    std::string markup;
+    for (const Entry &entry : session->entries()) {
+      markup += entry.provided ? R"(<div class="row provided">)" : R"(<div class="row">)";
+      markup += R"(<span class="mark"></span><span class="label">)" + escape(entry.spec.label) +
+                "</span></div>";
+    }
+    show(parts.rows, markup);
+    // One requirement needs no list: the button says it.
+    parts.rows->SetClass("single", session->entries().size() < 2);
+  }
+
+  // Which of the states a document can tell apart is on the screen.
+  const char *current_state() const {
+    if (session->status() == Status::Rejected || session->selection_refused()) {
+      return "refused";
+    }
+    switch (session->status()) {
+    case Status::Ready:
+      return "ready";
+    case Status::Accepted:
+      return "accepted";
+    default:
+      return "collecting";
     }
   }
 
   void refresh() {
-    // An accepted set hides the chooser and shows the completion text; a
-    // rejected set keeps its rows and explains the refusal.
-    if (start != nullptr) {
-      // The start control stays visible so the flow is legible, and is
-      // greyed out until the set validates.
-      const bool ready =
-          session->status() == Status::Ready || session->status() == Status::Accepted;
-      start->SetClass("disabled", !ready);
+    const Config &config = session->config();
+    const std::string now = current_state();
+    const bool copying = session->progress() > 0.0;
+    if (std::exchange(details_pressed, false)) {
+      details_open = !details_open;
     }
-    if (again != nullptr) {
-      again->SetProperty("visibility",
-                         session->status() == Status::Collecting ? "hidden" : "visible");
+    const bool changed =
+        now != state || (parts.screen != nullptr && copying != parts.screen->IsClassSet("copying"));
+    if (now != state) {
+      details_open = false;
     }
-    if (chooser != nullptr) {
-      const bool accepted = session->status() == Status::Accepted;
-      chooser->SetProperty("visibility", accepted ? "hidden" : "visible");
+    state = now;
+    for (const char *name : {"collecting", "refused", "ready", "accepted"}) {
+      set_class(parts.screen, name, now == name);
     }
-    if (status != nullptr) {
-      status->SetClass("rejected",
-                       session->status() == Status::Rejected || session->selection_refused());
-      status->SetClass("accepted", session->status() == Status::Accepted);
-      status->SetInnerRML(lines(session->message()));
+    set_class(parts.screen, "copying", copying);
+    set_class(parts.screen, "choosing", choosing());
+    set_class(parts.screen, "details", details_open);
+
+    std::string title = copying             ? config.copying_title
+                        : now == "refused"  ? config.refused_title
+                        : now == "accepted" ? config.accepted_title
+                                            : std::string();
+    show(parts.title, escape(title.empty() ? config.title : title));
+    show(parts.message, lines(copying && !config.copying_message.empty() ? config.copying_message
+                                                                         : config.message));
+    show(parts.details, escape(details_open ? config.details_hide_label : config.details_label));
+    set_class(parts.details, "empty", config.hint.empty());
+    set_class(parts.start, "disabled", now != "ready" && now != "accepted");
+    set_class(parts.status, "rejected", now == "refused");
+    set_class(parts.status, "accepted", now == "accepted");
+    show(parts.status, lines(session->message()));
+
+    const std::string share = std::to_string(static_cast<int>(session->progress() * 100.0)) + "%";
+    if (parts.progress_fill != nullptr && copying) {
+      parts.progress_fill->SetProperty("width", share);
     }
-    if (progress_fill != nullptr) {
-      std::ostringstream width;
-      width << static_cast<int>(session->progress() * 100.0) << '%';
-      progress_fill->SetProperty("width", width.str());
+    set_class(parts.progress, "running", copying);
+    show(parts.progress_text, lines(session->progress_text()));
+    show(parts.progress_share, share);
+    show_rows();
+    if (changed) {
+      refocus = true;
     }
-    if (progress != nullptr) {
-      const bool running_copy = session->progress() > 0.0;
-      progress->SetProperty("visibility", running_copy ? "visible" : "hidden");
-      // The shortest viewports cannot afford to reserve the bar's height, so
-      // the stylesheet gives it size only while this class is set.
-      progress->SetClass("running", running_copy);
+  }
+
+  // Once the document is laid out for a new state: its main button is the one a confirm presses.
+  void settle_focus() {
+    if (std::exchange(refocus, false) || focus.current() == nullptr) {
+      focus.set(ButtonFocus::pressable(parts.start)    ? parts.start
+                : ButtonFocus::pressable(parts.browse) ? parts.browse
+                : ButtonFocus::pressable(parts.again)  ? parts.again
+                                                       : nullptr,
+                keys_last);
     }
-    rebuild_rows();
   }
 
   // dp is one logical pixel on a 1x display; a phone reports a scale of 2-4,
@@ -469,43 +410,189 @@ struct View::Impl {
     if (scale < 1.0F) {
       scale = 1.0F;
     }
-    context->SetDensityIndependentPixelRatio(scale);
+    display_scale = scale;
+    choose_fineness();
+    context->SetDensityIndependentPixelRatio(scale * static_cast<float>(fineness));
   }
 
-  // RmlUi's context dimensions are physical pixels; it divides by the
+  SDL_Point pixel_size() const {
+    SDL_Point size{0, 0};
+    if (window != nullptr) {
+      SDL_GetWindowSizeInPixels(window, &size.x, &size.y);
+    } else if (surface != nullptr) {
+      size = {surface->w, surface->h};
+    }
+    return size;
+  }
+
+  void drop_fine() {
+    if (fine != nullptr) {
+      SDL_DestroyTexture(fine);
+      fine = nullptr;
+    }
+  }
+
+  void choose_fineness() {
+    constexpr float kSeenPixels = 1.75F;
+    constexpr int kLargest = 8192;
+    const SDL_Point size = pixel_size();
+    fineness = display_scale < kSeenPixels && 2 * std::max(size.x, size.y) <= kLargest ? 2 : 1;
+    // A window drawn by the CPU has every frame to pay for.
+    if (render_interface->soft() && window != nullptr) {
+      fineness = 1;
+    }
+  }
+
+  // RmlUi's context dimensions are the pixels drawn; it divides by the
   // density-independent ratio itself to obtain the dp viewport.
   void apply_dimensions() {
     if (context == nullptr) {
       return;
     }
-    int pixel_width = 0;
-    int pixel_height = 0;
-    if (window != nullptr) {
-      SDL_GetWindowSizeInPixels(window, &pixel_width, &pixel_height);
-    } else if (surface != nullptr) {
-      pixel_width = surface->w;
-      pixel_height = surface->h;
+    const SDL_Point size = pixel_size();
+    context->SetDimensions(Rml::Vector2i{size.x * fineness, size.y * fineness});
+    // Words and buttons keep clear of a notch and round corners; the picture does not.
+    SDL_Rect safe{};
+    SDL_Point whole{};
+    if (document != nullptr && window != nullptr && SDL_GetWindowSafeArea(window, &safe) &&
+        SDL_GetWindowSize(window, &whole.x, &whole.y)) {
+      const float ratio = SDL_GetWindowPixelDensity(window) * static_cast<float>(fineness);
+      const auto inset = [&](const char *side, int units) {
+        document->SetProperty(side, std::to_string(static_cast<float>(units) * ratio) + "px");
+      };
+      inset("padding-left", safe.x);
+      inset("padding-top", safe.y);
+      inset("padding-right", whole.x - safe.x - safe.w);
+      inset("padding-bottom", whole.y - safe.y - safe.h);
     }
-    context->SetDimensions(Rml::Vector2i{pixel_width, pixel_height});
+  }
+
+  void draw_soft(SDL_Point size) {
+    render_interface->begin(size.x * fineness, size.y * fineness);
+    context->Render();
+    if (fine == nullptr) {
+      fine = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STREAMING,
+                               size.x, size.y);
+      SDL_SetTextureBlendMode(fine, SDL_BLENDMODE_NONE);
+    }
+    const SoftImage halved = fineness > 1 ? render_interface->canvas().halved() : SoftImage();
+    const SoftImage &shown_frame = fineness > 1 ? halved : render_interface->canvas().image();
+    SDL_UpdateTexture(fine, nullptr, shown_frame.pixels.data(), size.x * 4);
+    SDL_RenderTexture(renderer, fine, nullptr, nullptr);
+  }
+
+  void draw() {
+    const SDL_Point size = pixel_size();
+    if (render_interface->soft()) {
+      draw_soft(size);
+      return;
+    }
+    SDL_Texture *before = SDL_GetRenderTarget(renderer);
+    if (fineness > 1 && fine == nullptr) {
+      fine = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_TARGET,
+                               size.x * fineness, size.y * fineness);
+      if (fine == nullptr) {
+        log(std::string("drawn at its own size: ") + SDL_GetError());
+        fineness = 1;
+        context->SetDensityIndependentPixelRatio(display_scale);
+        apply_dimensions();
+        context->Update();
+      } else {
+        SDL_SetTextureBlendMode(fine, SDL_BLENDMODE_NONE);
+        SDL_SetTextureScaleMode(fine, SDL_SCALEMODE_LINEAR);
+      }
+    }
+    if (fine != nullptr) {
+      SDL_SetRenderTarget(renderer, fine);
+    }
+    SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
+    SDL_RenderClear(renderer);
+    context->Render();
+    if (fine != nullptr) {
+      SDL_SetRenderTarget(renderer, before);
+      SDL_RenderTexture(renderer, fine, nullptr, nullptr);
+    }
   }
 
   // SDL reports the mouse in window units; the context is in pixels.
   void mouse_move(float x, float y) {
-    const float density = window != nullptr ? SDL_GetWindowPixelDensity(window) : 1.0F;
+    const float density = (window != nullptr ? SDL_GetWindowPixelDensity(window) : 1.0F) *
+                          static_cast<float>(fineness);
     context->ProcessMouseMove(static_cast<int>(x * density), static_cast<int>(y * density), 0);
   }
 
-  // What Return, Space and a gamepad's confirm button ask for.
+  // What Return, Space and a gamepad's confirm button ask for: the lit button. A document whose
+  // buttons are not laid out yet answers by the state.
   void confirm() {
-    if (session->status() == Status::Ready || session->status() == Status::Accepted) {
+    if (session->progress() > 0.0) {
+      return;
+    }
+    if (Rml::Element *button = focus.current()) {
+      button->Click();
+    } else if (session->status() == Status::Ready || session->status() == Status::Accepted) {
       queue.push_back(Request{RequestKind::Start});
     } else {
       queue.push_back(Request{RequestKind::Browse});
     }
   }
 
+  void move_focus(int by) {
+    context->Update();
+    focus.move(by);
+  }
+
+  // Which device the player is on; its lit button shows only on a pad or the keys.
+  void used(bool keys) {
+    if (keys_last != keys) {
+      keys_last = keys;
+      focus.set(focus.current(), keys);
+    }
+  }
+
+  void scroll(float pixels) {
+    Rml::Element *under = context->GetHoverElement();
+    Rml::Element *scrolled = under != nullptr ? under->GetClosestScrollableContainer() : nullptr;
+    if (scrolled == nullptr && parts.title != nullptr) {
+      scrolled = parts.title->GetClosestScrollableContainer();
+    }
+    if (scrolled != nullptr) {
+      scrolled->SetScrollTop(scrolled->GetScrollTop() + pixels);
+    }
+  }
+
   void ask_data_place() {
     data_asked = data_asked || !session->config().data_place.empty();
+  }
+
+  // A finger presses, or drags a screen longer than its window.
+  void finger(const SDL_Event &event) {
+    const Rml::Vector2i size = context->GetDimensions();
+    const float x = event.tfinger.x * static_cast<float>(size.x);
+    const float y = event.tfinger.y * static_cast<float>(size.y);
+    constexpr float kSlipDp = 14.0F;
+    if (event.type == SDL_EVENT_FINGER_DOWN) {
+      used(false);
+      drag_from = y;
+      dragging = false;
+    } else if (event.type == SDL_EVENT_FINGER_MOTION && !own_chooser) {
+      dragging = dragging ||
+                 std::abs(y - drag_from) > kSlipDp * context->GetDensityIndependentPixelRatio();
+      if (dragging) {
+        scroll(drag_from - y);
+        drag_from = y;
+        return;
+      }
+    }
+    context->ProcessMouseMove(static_cast<int>(x), static_cast<int>(y), 0);
+    if (event.type == SDL_EVENT_FINGER_DOWN) {
+      context->ProcessMouseButtonDown(SDL_BUTTON_LEFT - 1, 0);
+    } else if (event.type == SDL_EVENT_FINGER_UP) {
+      if (std::exchange(dragging, false)) {
+        // Off every button, so that letting go presses none.
+        context->ProcessMouseLeave();
+      }
+      context->ProcessMouseButtonUp(SDL_BUTTON_LEFT - 1, 0);
+    }
   }
 
   // Files dropped on the window are a choice like the picker's: the session
@@ -591,6 +678,8 @@ struct View::Impl {
   void lay_out() {
     follow_choice();
     context->Update();
+    settle_focus();
+    context->Update();
     if (own_chooser && own_chooser->update()) {
       // A click may have ended it, and the screen under it is back.
       follow_choice();
@@ -659,6 +748,7 @@ struct View::Impl {
     }
     switch (event.type) {
     case SDL_EVENT_RENDER_DEVICE_RESET:
+      drop_fine();
       // SDL's renderer lost what its textures held, as when an Android app comes back.
       Rml::ReleaseTextures(render_interface.get());
       break;
@@ -686,7 +776,12 @@ struct View::Impl {
       if (event.key.repeat || event.key.timestamp < focused_at + FocusSettleNs) {
         break;
       }
-      if (event.key.key == SDLK_ESCAPE) {
+      used(true);
+      if (event.key.key == SDLK_UP || event.key.key == SDLK_LEFT) {
+        move_focus(-1);
+      } else if (event.key.key == SDLK_DOWN || event.key.key == SDLK_RIGHT) {
+        move_focus(1);
+      } else if (event.key.key == SDLK_ESCAPE) {
         queue.push_back(Request{RequestKind::Cancel});
       } else if (event.key.key == SDLK_RETURN || event.key.key == SDLK_KP_ENTER ||
                  event.key.key == SDLK_SPACE) {
@@ -702,9 +797,29 @@ struct View::Impl {
         }
       }
       break;
+    case SDL_EVENT_GAMEPAD_AXIS_MOTION: {
+      constexpr int kHeld = 16000;
+      constexpr int kLetGo = 10000;
+      if (event.gaxis.axis == SDL_GAMEPAD_AXIS_LEFTY) {
+        const int value = event.gaxis.value;
+        if (std::abs(value) >= kHeld && !stick_held) {
+          stick_held = true;
+          used(true);
+          move_focus(value > 0 ? 1 : -1);
+        } else if (std::abs(value) <= kLetGo) {
+          stick_held = false;
+        }
+      }
+      break;
+    }
     case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
-      if (event.gbutton.button == SDL_GAMEPAD_BUTTON_SOUTH ||
-          event.gbutton.button == SDL_GAMEPAD_BUTTON_START) {
+      used(true);
+      if (event.gbutton.button == SDL_GAMEPAD_BUTTON_DPAD_UP) {
+        move_focus(-1);
+      } else if (event.gbutton.button == SDL_GAMEPAD_BUTTON_DPAD_DOWN) {
+        move_focus(1);
+      } else if (event.gbutton.button == SDL_GAMEPAD_BUTTON_SOUTH ||
+                 event.gbutton.button == SDL_GAMEPAD_BUTTON_START) {
         confirm();
       } else if (event.gbutton.button == SDL_GAMEPAD_BUTTON_EAST) {
         queue.push_back(Request{RequestKind::Cancel});
@@ -719,6 +834,7 @@ struct View::Impl {
       break;
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
       if (context != nullptr) {
+        used(false);
         mouse_move(event.button.x, event.button.y);
         context->ProcessMouseButtonDown(SDL_BUTTON_LEFT - 1, 0);
       }
@@ -728,28 +844,25 @@ struct View::Impl {
         context->ProcessMouseButtonUp(SDL_BUTTON_LEFT - 1, 0);
       }
       break;
+    case SDL_EVENT_MOUSE_WHEEL: {
+      constexpr float kWheelDp = 60.0F;
+      scroll(-event.wheel.y * kWheelDp * context->GetDensityIndependentPixelRatio());
+      break;
+    }
     case SDL_EVENT_FINGER_DOWN:
     case SDL_EVENT_FINGER_MOTION:
     case SDL_EVENT_FINGER_UP: {
       if (context == nullptr) {
         break;
       }
-      int width = 0;
-      int height = 0;
-      SDL_GetWindowSizeInPixels(window, &width, &height);
-      const int x = static_cast<int>(event.tfinger.x * static_cast<float>(width));
-      const int y = static_cast<int>(event.tfinger.y * static_cast<float>(height));
-      context->ProcessMouseMove(x, y, 0);
-      if (event.type == SDL_EVENT_FINGER_DOWN) {
-        context->ProcessMouseButtonDown(SDL_BUTTON_LEFT - 1, 0);
-      } else if (event.type == SDL_EVENT_FINGER_UP) {
-        context->ProcessMouseButtonUp(SDL_BUTTON_LEFT - 1, 0);
-      }
+      finger(event);
       break;
     }
     case SDL_EVENT_WINDOW_RESIZED:
     case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
+    case SDL_EVENT_WINDOW_SAFE_AREA_CHANGED:
     case SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED: {
+      drop_fine();
       apply_display_scale();
       apply_dimensions();
       break;
@@ -844,9 +957,10 @@ bool View::open() {
     impl_->owns_gamepads = SDL_InitSubSystem(SDL_INIT_GAMEPAD);
   }
 
+  impl_->design = std::make_unique<Document>(impl_->options.design);
   impl_->render_interface = std::make_unique<SdlRmlRenderer>(impl_->renderer);
   impl_->system_interface = std::make_unique<SetupSystemInterface>();
-  impl_->file_interface = std::make_unique<SetupFileInterface>();
+  impl_->file_interface = std::make_unique<SetupFileInterface>(*impl_->design);
   Rml::SetRenderInterface(impl_->render_interface.get());
   Rml::SetSystemInterface(impl_->system_interface.get());
   Rml::SetFileInterface(impl_->file_interface.get());
@@ -864,20 +978,9 @@ bool View::open() {
     close();
     return false;
   }
-  // The stylesheet names the family explicitly so the screen does not depend
-  // on whatever family name a host's font file happens to carry. The face is
-  // registered from bytes rather than from the path: naming a family for a
-  // path is a newer RmlUi overload than some consumers pin, and every version
-  // a consumer builds against has this one.
-  if (!read_file_bytes(font, impl_->font_data)) {
-    impl_->error = "the UI font could not be read: " + font;
-    close();
-    return false;
-  }
-  if (!Rml::LoadFontFace(
-          Rml::Span<const Rml::byte>(impl_->font_data.data(), impl_->font_data.size()), "setup",
-          Rml::Style::FontStyle::Normal, Rml::Style::FontWeight::Normal, true)) {
-    impl_->error = "the UI font could not be loaded: " + font;
+  if (!impl_->load_font(font, Rml::Style::FontWeight::Normal) ||
+      (!impl_->options.bold_font_path.empty() &&
+       !impl_->load_font(impl_->options.bold_font_path, Rml::Style::FontWeight::Bold))) {
     close();
     return false;
   }
@@ -890,50 +993,17 @@ bool View::open() {
   }
   impl_->apply_display_scale();
   impl_->apply_dimensions();
-  impl_->document =
-      impl_->context->LoadDocumentFromMemory(std::string(assets::kDocumentRml), "setup.rml");
+  impl_->document = impl_->context->LoadDocumentFromMemory(impl_->design->markup(), "setup.rml");
   if (impl_->document == nullptr) {
     impl_->error = "the setup document could not be loaded";
     close();
     return false;
   }
   impl_->document->Show();
-
-  impl_->title = impl_->document->GetElementById("title");
-  impl_->message = impl_->document->GetElementById("message");
-  impl_->hint = impl_->document->GetElementById("hint");
-  impl_->footer = impl_->document->GetElementById("footer");
-  impl_->browse = impl_->document->GetElementById("browse");
-  impl_->rows = impl_->document->GetElementById("rows");
-  impl_->status = impl_->document->GetElementById("status");
-  impl_->start = impl_->document->GetElementById("start");
-  impl_->again = impl_->document->GetElementById("again");
-  impl_->chooser = impl_->document->GetElementById("chooser");
-  impl_->progress = impl_->document->GetElementById("progress");
-  impl_->progress_fill = impl_->document->GetElementById("progress-fill");
-  impl_->data = impl_->document->GetElementById("data");
-  impl_->data_place = impl_->document->GetElementById("data-place");
-  impl_->data_change = impl_->document->GetElementById("data-change");
-
-  impl_->browse_listener = std::make_unique<ButtonListener>(impl_->queue, RequestKind::Browse);
-  impl_->start_listener = std::make_unique<ButtonListener>(impl_->queue, RequestKind::Start);
-  impl_->cancel_listener = std::make_unique<ButtonListener>(impl_->queue, RequestKind::Cancel);
-  impl_->again_listener = std::make_unique<ButtonListener>(impl_->queue, RequestKind::Browse);
-  impl_->data_listener = std::make_unique<FlagListener>(impl_->data_asked);
-  if (impl_->data_change != nullptr) {
-    impl_->data_change->AddEventListener(Rml::EventId::Click, impl_->data_listener.get());
-  }
-  if (impl_->browse != nullptr) {
-    impl_->browse->AddEventListener(Rml::EventId::Click, impl_->browse_listener.get());
-  }
-  if (impl_->start != nullptr) {
-    impl_->start->AddEventListener(Rml::EventId::Click, impl_->start_listener.get());
-  }
-  if (impl_->again != nullptr) {
-    impl_->again->AddEventListener(Rml::EventId::Click, impl_->again_listener.get());
-    (void)impl_->cancel_listener;
-  }
-
+  impl_->apply_dimensions();
+  impl_->find_parts();
+  impl_->show_pictures();
+  impl_->listen_to_buttons();
   impl_->apply_static_text();
   impl_->running = true;
   impl_->refresh();
@@ -943,6 +1013,10 @@ bool View::open() {
 void View::close() {
   impl_->own_chooser.reset();
   impl_->system_dialog.reset();
+  impl_->focus.clear();
+  impl_->shown.clear();
+  impl_->parts = {};
+  impl_->state.clear();
   if (impl_->document != nullptr) {
     impl_->document->Close();
     impl_->document = nullptr;
@@ -955,6 +1029,9 @@ void View::close() {
     Rml::Shutdown();
     impl_->rml_initialised = false;
   }
+  impl_->listeners.clear();
+  impl_->font_data.clear();
+  impl_->drop_fine();
   impl_->render_interface.reset();
   impl_->system_interface.reset();
   impl_->file_interface.reset();
@@ -999,6 +1076,10 @@ std::vector<Request> View::poll() {
   return requests;
 }
 
+bool View::take_second_request() {
+  return std::exchange(impl_->second_asked, false);
+}
+
 bool View::take_data_place_request() {
   return std::exchange(impl_->data_asked, false);
 }
@@ -1029,9 +1110,7 @@ void View::frame() {
   }
   impl_->refresh();
   impl_->lay_out();
-  SDL_SetRenderDrawColor(impl_->renderer, 0, 0, 0, 255);
-  SDL_RenderClear(impl_->renderer);
-  impl_->context->Render();
+  impl_->draw();
   SDL_RenderPresent(impl_->renderer);
   impl_->session->validate_if_ready();
 }
@@ -1061,9 +1140,7 @@ bool View::capture(std::vector<std::uint32_t> &pixels, int &width, int &height) 
   // after a present are undefined, so a capture that reads the presented
   // buffer would report an empty frame for a screen that rendered fine.
   impl_->lay_out();
-  SDL_SetRenderDrawColor(impl_->renderer, 0, 0, 0, 255);
-  SDL_RenderClear(impl_->renderer);
-  impl_->context->Render();
+  impl_->draw();
   SDL_Surface *surface = SDL_RenderReadPixels(impl_->renderer, nullptr);
   if (surface == nullptr) {
     return false;

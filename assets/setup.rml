@@ -1,33 +1,48 @@
-<!-- setup.rml — the shared in-app setup screen structure.
+<!-- setup.rml — the built-in setup screen: the title's picture behind everything, its emblem beside
+     the words, one filled button.
 
-     Rendered by RmlUi inside the game's own window. Titles supply the wording
-     and the required-file rows at runtime; nothing title-specific lives here. -->
+     Rendered by RmlUi inside the game's own window. Titles supply the wording, the pictures and the
+     accent at runtime; nothing title-specific lives here. A title's own document keeps the ids it
+     wants filled (docs/design.md). -->
 <rml>
 <head>
 	<link type="text/rcss" href="setup.rcss"/>
 </head>
 <body>
+	<div id="backdrop"></div>
+	<div id="fade"></div>
+	<div id="shade"></div>
 	<div id="screen">
-		<h1 id="title">Setup</h1>
-		<p id="message">Choose your files to continue.</p>
-		<div id="panel">
-			<div id="rows"></div>
-			<div id="chooser">
-				<button id="browse">Choose files</button>
-				<p id="hint">or one archive</p>
-			</div>
-			<div id="progress"><div id="progress-fill"></div></div>
-			<p id="status"></p>
-			<div id="actions">
-				<button id="start">Start</button>
-				<button id="again">Choose different files</button>
+		<div id="emblem-side"><div id="emblem"></div></div>
+		<div id="scroller">
+			<div id="column">
+				<h1 id="title"></h1>
+				<p id="message"></p>
+				<p id="status"></p>
+				<div id="rows"></div>
+				<div id="copy">
+					<div id="progress"><div id="progress-fill"></div></div>
+					<div id="progress-words">
+						<p id="progress-text"></p>
+						<p id="progress-share"></p>
+					</div>
+				</div>
+				<div id="actions">
+					<button id="start" class="main">Start</button>
+					<button id="browse" class="main"></button>
+					<button id="second" class="other"></button>
+					<button id="again" class="other"></button>
+					<button id="details-toggle" class="other"></button>
+					<button id="cancel" class="other"></button>
+				</div>
+				<p id="hint"></p>
+				<div id="data">
+					<p id="data-place"></p>
+					<button id="data-change" class="other"></button>
+				</div>
+				<p id="footer"></p>
 			</div>
 		</div>
-		<div id="data">
-			<p id="data-place"></p>
-			<button id="data-change">Change</button>
-		</div>
-		<p id="footer"></p>
 	</div>
 	<div id="picker">
 		<h1 id="picker-title"></h1>

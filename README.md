@@ -16,8 +16,11 @@ system's own window, or through the consumer's own picker.
 
 The screen scales with the display: RmlUi's dp unit is mapped from
 `SDL_GetWindowDisplayScale`, so a phone (≈3x) and a desktop (1x) render the
-same layout at the same apparent size, and `assets/setup.rcss` carries a narrow
--viewport block for a phone held upright.
+same layout at the same apparent size, and `assets/setup.rcss` has the layout for wide, upright and
+short screens.
+
+A title gives the screen its picture, emblem and accent colour, or a document and
+stylesheet of its own: [docs/design.md](docs/design.md).
 
 ## Consuming
 

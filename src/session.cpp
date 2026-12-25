@@ -53,6 +53,7 @@ struct Session::Impl {
   std::string message;
   std::string staging;
   double progress = 0.0;
+  std::string progress_text;
   bool validated = false;
   bool selection_refused = false;
 
@@ -326,6 +327,7 @@ std::size_t Session::add_selected(const std::vector<std::filesystem::path> &path
     // The screen says why a file was refused and what is still missing.
     if (!error.empty()) {
       impl_->selection_refused = true;
+      set_progress(0.0);
       impl_->message = impl_->message.empty() ? error : error + "\n" + impl_->message;
     }
     error = impl_->message;
@@ -371,7 +373,7 @@ void Session::reset() {
   impl_->selection_refused = false;
   impl_->status = Status::Collecting;
   impl_->message.clear();
-  impl_->progress = 0.0;
+  set_progress(0.0);
   impl_->apply_staged_to_entries();
 }
 
@@ -424,8 +426,13 @@ double Session::progress() const {
   return impl_->progress;
 }
 
-void Session::set_progress(double fraction) {
+void Session::set_progress(double fraction, std::string text) {
   impl_->progress = std::clamp(fraction, 0.0, 1.0);
+  impl_->progress_text = std::move(text);
+}
+
+const std::string &Session::progress_text() const {
+  return impl_->progress_text;
 }
 
 const std::string &Session::staging_directory() const {
