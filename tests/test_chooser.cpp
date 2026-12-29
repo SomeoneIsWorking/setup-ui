@@ -201,7 +201,7 @@ struct Page {
     send(event);
   }
   void choose(DialogRequest request) {
-    view.choose(std::move(request), "Where is your game?");
+    view.choose(std::move(request), "Where is the game?");
     view.frame();
     view.frame();
   }

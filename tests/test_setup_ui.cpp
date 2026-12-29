@@ -45,9 +45,9 @@ void write_file(const std::filesystem::path &path, const std::string &contents) 
 setup_ui::Config test_config() {
   setup_ui::Config config;
   config.title = "Benefactor setup";
-  config.message = "Choose your original disk images.";
+  config.message = "Choose the original disk images.";
   config.hint = "or one ZIP archive";
-  config.footer = "Your files stay on this device.";
+  config.footer = "The files stay on this device.";
   config.files = {{"disk1", "Disk.1", "Game disc 1"},
                   {"disk2", "Disk.2", "Game disc 2"},
                   {"disk3", "Disk.3", "Game disc 3"}};

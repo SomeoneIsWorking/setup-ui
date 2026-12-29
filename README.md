@@ -49,7 +49,7 @@ if (!view.open())
 while (view.running()) {
   for (const setup_ui::Request &request : view.poll()) {
     if (request.kind == setup_ui::RequestKind::Browse)
-      view.choose({.kind = setup_ui::DialogRequest::Kind::Files}, "Your files");
+      view.choose({.kind = setup_ui::DialogRequest::Kind::Files}, "The game's files");
     else if (request.kind == setup_ui::RequestKind::Start)
       session.validate_if_ready();
   }
@@ -125,7 +125,7 @@ browse, and goes on with its loop:
 if (request.kind == setup_ui::RequestKind::Browse)
   view.choose({.kind = setup_ui::DialogRequest::Kind::File,
                .filters = {{"Disc image", "chd;cue;bin"}, {"All files", "*"}}},
-              "Your game's disc");
+              "The game's disc");
 // each time round:
 if (const auto chosen = view.take_choice(); chosen && !chosen->empty())
   session.add_selected(*chosen, error);

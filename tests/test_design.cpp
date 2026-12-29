@@ -40,11 +40,11 @@ std::string png(std::uint32_t argb) {
 
 setup_ui::Config config() {
   setup_ui::Config out;
-  out.title = "Add your game";
+  out.title = "Add the game";
   out.message = "Choose it.";
   out.hint = "The PC version.";
   out.second_label = "Use a folder";
-  out.files = {{"game", "", "Your game"}};
+  out.files = {{"game", "", "The game"}};
   out.placement = setup_ui::Placement::Adopt;
   return out;
 }

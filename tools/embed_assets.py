@@ -39,7 +39,7 @@ def main() -> int:
     parser.add_argument("--source", type=Path, required=True)
     parser.add_argument("--header", type=Path, required=True)
     parser.add_argument("--title", default="Setup")
-    parser.add_argument("--message", default="Choose your files to continue.")
+    parser.add_argument("--message", default="Choose the files to continue.")
     parser.add_argument("--hint", default="")
     parser.add_argument("--footer", default="")
     args = parser.parse_args()

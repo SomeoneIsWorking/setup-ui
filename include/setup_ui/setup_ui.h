@@ -102,7 +102,7 @@ struct Config {
   // FileSpec::name exactly.
   Identifier identify = nullptr;
   // The button that asks the consumer's picker to open. A port needing one
-  // selection says so ("Choose your game files"); the plural default suits a
+  // selection says so ("Choose the game files"); the plural default suits a
   // named set.
   std::string browse_label = "Choose files";
   // The button that asks again once something has been chosen.

@@ -31,14 +31,14 @@ std::string add(setup_ui::Design &design, const std::string &path) {
 
 setup_ui::Config words(bool lengthy, int discs) {
   setup_ui::Config config;
-  config.title = "Add your game";
-  config.message = "Choose the ZIP or the folder of your own copy.";
+  config.title = "Add the game";
+  config.message = "Choose the ZIP or the folder of the game.";
   config.hint = "You need the PC version from 2005.\nThe disc's own files work too.";
   config.footer = "Unofficial port. No game files are included.";
   config.browse_label = "Choose a file";
   config.second_label = "Use a folder";
   config.refused_title = "This version won't work";
-  config.copying_title = "Copying your game";
+  config.copying_title = "Copying the game";
   config.copying_message = "You can use other apps while this finishes.";
   if (lengthy) {
     config.title = "Fügen Sie Ihre Spieldateien hinzu";
@@ -53,7 +53,7 @@ setup_ui::Config words(bool lengthy, int discs) {
     config.details_label = "Ausführliche Dateiinformationen anzeigen";
   }
   if (discs < 2) {
-    config.files = {{"game", "", "Your game"}};
+    config.files = {{"game", "", "The game"}};
   } else {
     for (int disc = 1; disc <= discs; ++disc) {
       const std::string number = std::to_string(disc);
@@ -136,7 +136,7 @@ int main(int argc, char **argv) {
     session.refuse(given.count("long") != 0
                        ? "Die ausgewählte Programmdatei stammt aus einer anderen Veröffentlichung. "
                          "Diese Portierung benötigt die Originalfassung aus dem Jahr 2005."
-                       : "Your copy is from a different release. The port needs the original one.");
+                       : "This copy is from a different release. The port needs the original one.");
   } else if (state == "accepted") {
     session.add_selected(chosen, error);
     session.validate_if_ready();
@@ -169,7 +169,7 @@ int main(int argc, char **argv) {
   }
   if (state == "choosing") {
     SDL_SetHint(SDL_HINT_FILE_DIALOG_DRIVER, "none");
-    view.choose({}, "Your game");
+    view.choose({}, "The game");
     view.frame();
     SDL_Delay(50);
     view.frame();
