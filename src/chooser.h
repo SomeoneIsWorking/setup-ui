@@ -64,6 +64,8 @@ private:
   void build_buttons();
   void add_button(Act act, const std::string &key, const std::string &words);
   std::string row_text(const FileList::Row &row) const;
+  // Where the list is, in words.
+  std::string place() const;
   // `text` as it fits in `width` pixels of the element, its middle left out.
   std::string fitted(Rml::Element &element, const std::string &text, float width) const;
 

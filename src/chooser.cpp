@@ -1,5 +1,6 @@
 #include "chooser.h"
 
+#include "drives.h"
 #include "markup.h"
 
 #include <RmlUi/Core.h>
@@ -81,9 +82,9 @@ std::string pad_label(SDL_JoystickID which, SDL_GamepadButton button) {
 Chooser::Chooser(Rml::ElementDocument &document, const DialogRequest &request,
                  const std::string &heading, ChooserText text, Log log, bool pad)
     : document_(document), text_(std::move(text)), log_(std::move(log)),
-      list_(request.kind, request.filters), screen_(document.GetElementById("screen")),
-      page_(document.GetElementById("picker")), path_(document.GetElementById("picker-path")),
-      rows_(document.GetElementById("picker-rows")),
+      list_(request.kind, request.filters, system_drives),
+      screen_(document.GetElementById("screen")), page_(document.GetElementById("picker")),
+      path_(document.GetElementById("picker-path")), rows_(document.GetElementById("picker-rows")),
       buttons_(document.GetElementById("picker-buttons")),
       count_(document.GetElementById("picker-count")), pad_(pad) {
   document.GetElementById("picker-title")->SetInnerRML(escape(heading));
@@ -127,7 +128,7 @@ void Chooser::cancel() {
 
 void Chooser::entered() {
   first_ = 0;
-  log_("in " + utf8(list_.folder()) + " (" + std::to_string(list_.folders()) + " folders, " +
+  log_("in " + place() + " (" + std::to_string(list_.folders()) + " folders, " +
        std::to_string(list_.files()) + " files)");
   selected();
 }
@@ -419,8 +420,13 @@ std::string Chooser::row_text(const FileList::Row &row) const {
   case Kind::Parent:
     return "..";
   default:
-    return utf8(row.path.filename());
+    // The root of a drive has no name of its own.
+    return utf8(row.path.has_filename() ? row.path.filename() : row.path);
   }
+}
+
+std::string Chooser::place() const {
+  return list_.folder().empty() ? text_.drives : utf8(list_.folder());
 }
 
 std::string Chooser::fitted(Rml::Element &element, const std::string &text, float width) const {
@@ -458,7 +464,7 @@ std::string Chooser::fitted(Rml::Element &element, const std::string &text, floa
 }
 
 void Chooser::build_rows() {
-  path_->SetInnerRML(escape(fitted(*path_, utf8(list_.folder()), path_->GetClientWidth())));
+  path_->SetInnerRML(escape(fitted(*path_, place(), path_->GetClientWidth())));
   rows_->SetInnerRML("");
   const std::vector<FileList::Row> &rows = list_.rows();
   const std::size_t end = std::min(rows.size(), first_ + room_);

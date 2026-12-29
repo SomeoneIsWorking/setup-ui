@@ -90,6 +90,22 @@ void test_a_folder(const fs::path &root) {
   CHECK(list.folder() == "/");
 }
 
+// As on Windows, where the game may lie on another drive than the one the list opens on.
+void test_from_one_drive_to_another(const fs::path &root) {
+  FileList list(DialogRequest::Kind::Folder, {}, [&] {
+    return std::vector<fs::path>{"/", root / "Saves"};
+  });
+  list.enter("/");
+  CHECK(list.rows()[1].kind == Kind::Parent);
+  list.parent();
+  CHECK(list.folder().empty() && !list.unreadable());
+  CHECK(list.rows().size() == 2 && list.rows()[list.selected()].path == "/");
+  // The drives together are no folder to take.
+  CHECK(!list.take());
+  CHECK(!list.press(1) && list.folder() == root / "Saves");
+  CHECK(list.take() == Chosen({root / "Saves"}));
+}
+
 void test_one_file(const fs::path &root) {
   FileList list(DialogRequest::Kind::File, {{"Disc images", "chd;cue"}, {"All files", "*"}});
   list.enter(root / "Games");
@@ -334,6 +350,7 @@ int run() {
   SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
   const fs::path root = make_tree();
   test_a_folder(root);
+  test_from_one_drive_to_another(root);
   test_one_file(root);
   test_several_files(root);
   test_a_pad_alone(root);

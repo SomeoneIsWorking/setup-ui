@@ -14,7 +14,7 @@ Ownership is single-level; consumers supply everything title-specific.
 | Markup, styling, and embedding | `assets/setup.rml`, `assets/setup.rcss`, `tools/embed_assets.py` | The built-in layout, wide, upright and short; embedded into the library at build time. |
 | Where the player's data is kept, and moving it | `include/setup_ui/data_place.h`, `src/data_place.cpp`, `tests/test_data_place.cpp` | Beside the program, a chosen folder or the usual one; a choice is recorded and carried out by the next start. No window. |
 | A file or a folder chosen in the system's own window | `include/setup_ui/system_dialog.h`, `src/system_dialog.cpp`, `tests/test_system_dialog.cpp` | Optional; the port keeps its event loop. `View::choose` uses it, and shows the list below on `Failed`. |
-| The screen's own list of folders and files | `src/file_list.{h,cpp}` (what is listed and picked, no SDL), `src/chooser.{h,cpp}` (the page, its presses), `tests/test_chooser.cpp` | Opened by `View::choose` alone, where the system has no file window. |
+| The screen's own list of folders and files | `src/file_list.{h,cpp}` (what is listed and picked, no SDL), `src/drives.{h,cpp}` (the drives above a root on Windows), `src/chooser.{h,cpp}` (the page, its presses), `tests/test_chooser.cpp` | Opened by `View::choose` alone, where the system has no file window. |
 | Markup escaping | `src/markup.{h,cpp}` | |
 | Tests (shipping screen and session) | `tests/test_setup_ui.cpp` | Staging/validation, archive replacement, partial-selection wording, stale-staging pruning, geometry capture, phone-viewport density. |
 | Verification helpers | `tools/preview.cpp` (one state to a PNG), `tools/frame_png.py`, `tools/verify.py` | Offscreen capture to PNG; ruff, CMake, clang-tidy, CTest. |

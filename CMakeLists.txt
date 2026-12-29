@@ -143,6 +143,7 @@ add_library(setup_ui STATIC
     src/chooser.cpp
     src/data_place.cpp
     src/document.cpp
+    src/drives.cpp
     src/file_list.cpp
     src/focus.cpp
     src/fonts.cpp

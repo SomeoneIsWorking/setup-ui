@@ -83,6 +83,7 @@ struct ChooserText {
   std::string use_files = "Use these files";
   std::string cancel = "Cancel";
   std::string unreadable = "This folder cannot be read";
+  std::string drives = "Drives"; // over the list of them, on Windows
 };
 
 struct Config {

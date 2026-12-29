@@ -33,8 +33,18 @@ void sort_by_name(std::vector<std::filesystem::path> &paths) {
 
 } // namespace
 
-FileList::FileList(DialogRequest::Kind kind, std::vector<DialogFilter> filters)
-    : kind_(kind), filters_(std::move(filters)) {
+FileList::FileList(DialogRequest::Kind kind, std::vector<DialogFilter> filters, Drives drives)
+    : kind_(kind), filters_(std::move(filters)), drives_(std::move(drives)) {
+}
+
+std::optional<std::filesystem::path> FileList::above() const {
+  if (folder_.has_relative_path()) {
+    return folder_.parent_path();
+  }
+  if (!folder_.empty() && drives_ && !drives_().empty()) {
+    return std::filesystem::path();
+  }
+  return std::nullopt;
 }
 
 void FileList::enter(const std::filesystem::path &folder) {
@@ -43,7 +53,12 @@ void FileList::enter(const std::filesystem::path &folder) {
   std::vector<std::filesystem::path> folders;
   std::vector<std::filesystem::path> files;
   std::error_code error;
-  std::filesystem::directory_iterator entries(folder_, error);
+  std::filesystem::directory_iterator entries;
+  if (folder_.empty() && drives_) {
+    folders = drives_();
+  } else {
+    entries = std::filesystem::directory_iterator(folder_, error);
+  }
   unreadable_ = static_cast<bool>(error);
   for (; !error && entries != std::filesystem::directory_iterator(); entries.increment(error)) {
     if (utf8(entries->path().filename()).starts_with('.')) {
@@ -56,15 +71,17 @@ void FileList::enter(const std::filesystem::path &folder) {
       files.push_back(entries->path());
     }
   }
-  sort_by_name(folders);
+  if (!folder_.empty()) {
+    sort_by_name(folders);
+  }
   sort_by_name(files);
   folders_ = folders.size();
   files_ = files.size();
-  if (kind_ == DialogRequest::Kind::Folder) {
+  if (kind_ == DialogRequest::Kind::Folder && !folder_.empty()) {
     rows_.push_back({.kind = Kind::Take, .path = {}});
   }
-  if (folder_.has_relative_path()) {
-    rows_.push_back({.kind = Kind::Parent, .path = folder_.parent_path()});
+  if (std::optional<std::filesystem::path> up = above()) {
+    rows_.push_back({.kind = Kind::Parent, .path = std::move(*up)});
   }
   for (std::filesystem::path &path : folders) {
     rows_.push_back({.kind = Kind::Folder, .path = std::move(path)});
@@ -157,7 +174,7 @@ void FileList::keep_take_row() {
 
 std::optional<std::vector<std::filesystem::path>> FileList::take() const {
   if (kind_ == DialogRequest::Kind::Folder) {
-    return std::vector{folder_};
+    return folder_.empty() ? std::nullopt : std::optional(std::vector{folder_});
   }
   if (kind_ == DialogRequest::Kind::File || marked() == 0) {
     return std::nullopt;
@@ -172,8 +189,8 @@ std::optional<std::vector<std::filesystem::path>> FileList::take() const {
 }
 
 void FileList::parent() {
-  if (folder_.has_relative_path()) {
-    enter(folder_.parent_path());
+  if (const std::optional<std::filesystem::path> up = above()) {
+    enter(*up);
   }
 }
 
