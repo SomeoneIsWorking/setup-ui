@@ -58,14 +58,25 @@ SystemDialog::SystemDialog(const DialogRequest &request) : shared_(std::make_sha
   const char *start = shared_->start.empty() ? nullptr : shared_->start.c_str();
   // answered() takes it back.
   void *data = std::make_unique<std::shared_ptr<Shared>>(shared_).release();
-  if (request.kind == DialogRequest::Kind::Folder) {
-    SDL_ShowOpenFolderDialog(&Shared::answered, data, request.window, start, false);
-    return;
+  const SDL_PropertiesID how = SDL_CreateProperties();
+  SDL_SetPointerProperty(how, SDL_PROP_FILE_DIALOG_WINDOW_POINTER, request.window);
+  SDL_SetStringProperty(how, SDL_PROP_FILE_DIALOG_LOCATION_STRING, start);
+  if (!request.title.empty()) {
+    SDL_SetStringProperty(how, SDL_PROP_FILE_DIALOG_TITLE_STRING, request.title.c_str());
   }
-  SDL_ShowOpenFileDialog(&Shared::answered, data, request.window,
-                         shared_->filters.empty() ? nullptr : shared_->filters.data(),
-                         static_cast<int>(shared_->filters.size()), start,
-                         request.kind == DialogRequest::Kind::Files);
+  SDL_FileDialogType type = SDL_FILEDIALOG_OPENFOLDER;
+  if (request.kind != DialogRequest::Kind::Folder) {
+    type = SDL_FILEDIALOG_OPENFILE;
+    SDL_SetBooleanProperty(how, SDL_PROP_FILE_DIALOG_MANY_BOOLEAN,
+                           request.kind == DialogRequest::Kind::Files);
+    if (!shared_->filters.empty()) {
+      SDL_SetPointerProperty(how, SDL_PROP_FILE_DIALOG_FILTERS_POINTER, shared_->filters.data());
+      SDL_SetNumberProperty(how, SDL_PROP_FILE_DIALOG_NFILTERS_NUMBER,
+                            static_cast<Sint64>(shared_->filters.size()));
+    }
+  }
+  SDL_ShowFileDialogWithProperties(type, &Shared::answered, data, how);
+  SDL_DestroyProperties(how);
 }
 
 SystemDialog::Answer SystemDialog::answer() const {

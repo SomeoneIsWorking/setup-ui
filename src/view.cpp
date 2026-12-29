@@ -429,9 +429,14 @@ struct View::Impl {
     if (scale <= 0.0F) {
       scale = window != nullptr ? SDL_GetWindowDisplayScale(window) : 1.0F;
     }
-    if (scale < 1.0F) {
-      scale = 1.0F;
-    }
+    // A handheld's or a television's compositor may report 1x whatever its pixels are: the layout is
+    // made for a screen of 1280 by 800, and is never drawn smaller than its share of a larger one.
+    constexpr float kWidth = 1280.0F;
+    constexpr float kHeight = 800.0F;
+    const SDL_Point size = pixel_size();
+    const float share =
+        std::min(static_cast<float>(size.x) / kWidth, static_cast<float>(size.y) / kHeight);
+    scale = std::max({scale, share, 1.0F});
     display_scale = scale;
     choose_fineness();
     context->SetDensityIndependentPixelRatio(scale * static_cast<float>(fineness));

@@ -35,6 +35,8 @@ struct DialogRequest {
   std::filesystem::path start = {};
   // For files only.
   std::vector<DialogFilter> filters = {};
+  // The window's heading, where the system shows one; empty leaves it to the system.
+  std::string title = {};
 };
 
 class SystemDialog {

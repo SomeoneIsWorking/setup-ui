@@ -40,6 +40,7 @@ one-selection shape for its Little Fighter 2 install.
 | S021 | A title may bring its own document and stylesheet, with the states, requests, input and file window kept here | partial | `docs/design.md`, `test_a_title_brings_its_own_document`. Gap: no port uses one yet; AVPE is the first | G001 |
 | S022 | A pad, the keys, the mouse or a finger reaches every button, and a screen longer than its window scrolls | verified | `test_a_pad_presses_the_lit_button`, `test_a_finger_taps_or_drags` | G001 |
 | S023 | Without a graphics driver the screen looks the same as with one | verified | `test_the_painter_joins_triangles`; every preview frame is drawn that way | G001 |
+| S024 | On a display whose compositor reports no scale (a handheld's or a television's Gamescope), the screen grows with the window instead of drawing tiny words | partial | `apply_display_scale` in `src/view.cpp`; a 3840x2160 preview at 1x looks like 1280x720's. Gap: not seen on a handheld | G001 |
 
 ## Not applicable here
 
