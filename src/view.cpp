@@ -195,6 +195,8 @@ struct View::Impl {
   bool pad_last = false;
   std::string error;
   bool owns_sdl_video = false;
+  // The window waits hidden for its first picture.
+  bool show_when_drawn = false;
   bool owns_gamepads = false;
   // The screen is drawn at twice its size and halved where a pixel can be seen, which smooths every
   // slanted and round edge.
@@ -893,6 +895,16 @@ struct View::Impl {
   }
 };
 
+namespace {
+// Windows shows a new window white until something is drawn in it. Wayland maps
+// a window with its first picture by itself.
+#ifdef SDL_PLATFORM_WINDOWS
+constexpr SDL_WindowFlags kFirstShown = SDL_WINDOW_HIDDEN;
+#else
+constexpr SDL_WindowFlags kFirstShown = 0;
+#endif
+} // namespace
+
 View::View(Session &session, ViewOptions options) : impl_(std::make_unique<Impl>()) {
   impl_->session = &session;
   impl_->options = std::move(options);
@@ -949,14 +961,16 @@ bool View::open() {
       window_width = std::min(window_width, usable.w);
       window_height = std::min(window_height, usable.h);
     }
-    impl_->window = SDL_CreateWindow(
-        impl_->options.window_title.c_str(), window_width, window_height,
-        SDL_WINDOW_HIGH_PIXEL_DENSITY | (impl_->options.resizable ? SDL_WINDOW_RESIZABLE : 0));
+    impl_->window =
+        SDL_CreateWindow(impl_->options.window_title.c_str(), window_width, window_height,
+                         SDL_WINDOW_HIGH_PIXEL_DENSITY | kFirstShown |
+                             (impl_->options.resizable ? SDL_WINDOW_RESIZABLE : 0));
     if (impl_->window == nullptr) {
       impl_->error = std::string{"the setup window could not be created: "} + SDL_GetError();
       close();
       return false;
     }
+    impl_->show_when_drawn = kFirstShown != 0;
     if (impl_->options.icon != nullptr && !SDL_SetWindowIcon(impl_->window, impl_->options.icon)) {
       SDL_Log("setup_ui: the window icon was not applied: %s", SDL_GetError());
     }
@@ -973,8 +987,8 @@ bool View::open() {
   if (!impl_->hosted) {
     SDL_SetDefaultTextureScaleMode(impl_->renderer, SDL_SCALEMODE_NEAREST);
     // A pad is enough to answer the screen on a handheld. One that cannot be
-    // read leaves the keyboard and the pointer.
-    impl_->owns_gamepads = SDL_InitSubSystem(SDL_INIT_GAMEPAD);
+    // read leaves the keyboard and the pointer; an offscreen view asks nobody.
+    impl_->owns_gamepads = !impl_->options.offscreen && SDL_InitSubSystem(SDL_INIT_GAMEPAD);
   }
 
   impl_->design = std::make_unique<Document>(impl_->options.design);
@@ -1132,6 +1146,10 @@ void View::frame() {
   impl_->lay_out();
   impl_->draw();
   SDL_RenderPresent(impl_->renderer);
+  if (impl_->show_when_drawn) {
+    impl_->show_when_drawn = false;
+    SDL_ShowWindow(impl_->window);
+  }
   impl_->session->validate_if_ready();
 }
 
