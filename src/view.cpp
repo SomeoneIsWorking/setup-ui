@@ -1155,7 +1155,11 @@ void View::frame() {
   if (!impl_->hosted) {
     SDL_Event event;
     while (SDL_PollEvent(&event)) {
-      impl_->handle_event(event);
+      // A game that asks while it runs has a window of its own.
+      SDL_Window *const window = SDL_GetWindowFromEvent(&event);
+      if (window == nullptr || window == impl_->window) {
+        impl_->handle_event(event);
+      }
     }
   }
   impl_->refresh();
