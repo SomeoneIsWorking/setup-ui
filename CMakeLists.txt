@@ -148,6 +148,8 @@ add_library(setup_ui STATIC
     src/focus.cpp
     src/fonts.cpp
     src/markup.cpp
+    src/picture_renderer.cpp
+    src/png_file.cpp
     src/session.cpp
     src/soft_canvas.cpp
     src/system_dialog.cpp
@@ -197,4 +199,7 @@ if(PROJECT_IS_TOP_LEVEL AND NOT CMAKE_CROSSCOMPILING)
     target_link_libraries(design_tests PRIVATE setup_ui)
     target_include_directories(design_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
     add_test(NAME design_tests COMMAND design_tests)
+    add_executable(picture_renderer_tests tests/test_picture_renderer.cpp)
+    target_link_libraries(picture_renderer_tests PRIVATE setup_ui)
+    add_test(NAME picture_renderer_tests COMMAND picture_renderer_tests)
 endif()

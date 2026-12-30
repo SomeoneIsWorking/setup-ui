@@ -15,6 +15,7 @@
 #include "fonts.h"
 #include "markup.h"
 #include "rml_sdl_renderer.h"
+#include "setup_ui/picture_renderer.h"
 
 #include <RmlUi/Core.h>
 
@@ -27,6 +28,7 @@
 #include <list>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -114,7 +116,9 @@ struct View::Impl {
   SDL_Window *window = nullptr;
   SDL_Surface *surface = nullptr;
   SDL_Renderer *renderer = nullptr;
-  std::unique_ptr<SdlRmlRenderer> render_interface;
+  // SdlRmlRenderer, or `painter` where SDL has only its software renderer.
+  std::unique_ptr<Rml::RenderInterface> render_interface;
+  PictureRenderer *painter = nullptr;
   std::unique_ptr<SetupSystemInterface> system_interface;
   std::unique_ptr<SetupFileInterface> file_interface;
   Rml::Context *context = nullptr;
@@ -429,8 +433,9 @@ struct View::Impl {
     if (scale <= 0.0F) {
       scale = window != nullptr ? SDL_GetWindowDisplayScale(window) : 1.0F;
     }
-    // A handheld's or a television's compositor may report 1x whatever its pixels are: the layout is
-    // made for a screen of 1280 by 800, and is never drawn smaller than its share of a larger one.
+    // A handheld's or a television's compositor may report 1x whatever its pixels are: the layout
+    // is made for a screen of 1280 by 800, and is never drawn smaller than its share of a larger
+    // one.
     constexpr float kWidth = 1280.0F;
     constexpr float kHeight = 800.0F;
     const SDL_Point size = pixel_size();
@@ -465,7 +470,7 @@ struct View::Impl {
     const SDL_Point size = pixel_size();
     fineness = display_scale < kSeenPixels && 2 * std::max(size.x, size.y) <= kLargest ? 2 : 1;
     // A window drawn by the CPU has every frame to pay for.
-    if (render_interface->soft() && window != nullptr) {
+    if (painter != nullptr && window != nullptr) {
       fineness = 1;
     }
   }
@@ -495,22 +500,20 @@ struct View::Impl {
   }
 
   void draw_soft(SDL_Point size) {
-    render_interface->begin(size.x * fineness, size.y * fineness);
-    context->Render();
+    const PictureRenderer::Picture picture = painter->draw(*context, fineness);
+    // Premultiplied colours without their alpha are the document over opaque black.
     if (fine == nullptr) {
-      fine = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STREAMING,
+      fine = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBX32, SDL_TEXTUREACCESS_STREAMING,
                                size.x, size.y);
       SDL_SetTextureBlendMode(fine, SDL_BLENDMODE_NONE);
     }
-    const SoftImage halved = fineness > 1 ? render_interface->canvas().halved() : SoftImage();
-    const SoftImage &shown_frame = fineness > 1 ? halved : render_interface->canvas().image();
-    SDL_UpdateTexture(fine, nullptr, shown_frame.pixels.data(), size.x * 4);
+    SDL_UpdateTexture(fine, nullptr, picture.pixels, picture.width * 4);
     SDL_RenderTexture(renderer, fine, nullptr, nullptr);
   }
 
   void draw() {
     const SDL_Point size = pixel_size();
-    if (render_interface->soft()) {
+    if (painter != nullptr) {
       draw_soft(size);
       return;
     }
@@ -997,7 +1000,14 @@ bool View::open() {
   }
 
   impl_->design = std::make_unique<Document>(impl_->options.design);
-  impl_->render_interface = std::make_unique<SdlRmlRenderer>(impl_->renderer);
+  const char *driver = SDL_GetRendererName(impl_->renderer);
+  if (driver != nullptr && std::string_view(driver) == SDL_SOFTWARE_RENDERER) {
+    auto software = std::make_unique<PictureRenderer>();
+    impl_->painter = software.get();
+    impl_->render_interface = std::move(software);
+  } else {
+    impl_->render_interface = std::make_unique<SdlRmlRenderer>(impl_->renderer);
+  }
   impl_->system_interface = std::make_unique<SetupSystemInterface>();
   impl_->file_interface = std::make_unique<SetupFileInterface>(*impl_->design);
   Rml::SetRenderInterface(impl_->render_interface.get());
@@ -1071,6 +1081,7 @@ void View::close() {
   impl_->listeners.clear();
   impl_->font_data.clear();
   impl_->drop_fine();
+  impl_->painter = nullptr;
   impl_->render_interface.reset();
   impl_->system_interface.reset();
   impl_->file_interface.reset();

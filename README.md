@@ -145,6 +145,12 @@ walks the list. An Android port keeps its own picker, since an app may not list 
 
 `Session::refuse(reason)` shows a reason of the port's own as a refusal, with nothing counted as provided.
 
+## A context without a window
+
+`setup_ui/picture_renderer.h`: `PictureRenderer` is an RmlUi render interface that draws a context into a picture in
+memory (premultiplied RGBA), for a program whose window is not SDL's. The program shows the picture its own way and
+gives keys and the mouse to the `Rml::Context` itself.
+
 ## Adopting this in a port
 
 A port that makes a player find a ROM, disc image, or install on their own —

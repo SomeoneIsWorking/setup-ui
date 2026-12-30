@@ -19,7 +19,7 @@ struct SoftImage {
 
 class SoftCanvas {
 public:
-  // An empty black canvas of that many pixels.
+  // An empty, transparent canvas of that many pixels.
   void clear(int width, int height);
   void clip(Rml::Rectanglei region);
   void clip_none();

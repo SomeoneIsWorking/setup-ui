@@ -59,9 +59,6 @@ void SoftCanvas::clear(int width, int height) {
   image_.width = width;
   image_.height = height;
   image_.pixels.assign(static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * 4, 0);
-  for (std::size_t alpha = 3; alpha < image_.pixels.size(); alpha += 4) {
-    image_.pixels[alpha] = 255;
-  }
   clip_none();
 }
 
