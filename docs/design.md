@@ -10,6 +10,9 @@ in the default accent.
 emblem beside them or, on an upright screen, above. `ViewOptions::font_path` and `bold_font_path`
 may name a font in `files` too.
 
+The picture is a background: dark, about half as colourful as the art it comes from, with nothing bright behind the
+words. An emblem is for a picture with a calm place to hold it; over a busy or bright scene leave it out.
+
 `Config` has the words of each state: `refused_title`, `accepted_title`, `copying_title`,
 `copying_message`; `second_label` for a second way to go on (`View::take_second_request`),
 `cancel_label` for a button that leaves, `details_label` for the switch beside a refusal.
