@@ -301,7 +301,9 @@ public:
   // in a list on this screen that a gamepad alone can work, under `heading`. The request's window
   // may stay null; without a start it opens where the last one ended. The port goes on with its
   // loop; nothing pressed meanwhile is a Request, and closing the window gives up the choice.
-  void choose(DialogRequest request, std::string heading);
+  // OwnList goes to that list at once, for a port that has tried the system's window itself.
+  enum class Way : std::uint8_t { SystemFirst, OwnList };
+  void choose(DialogRequest request, std::string heading, Way way = Way::SystemFirst);
   bool choosing() const;
   // Once, when the player is done: what they chose, or an empty list when they gave up.
   std::optional<std::vector<std::filesystem::path>> take_choice();

@@ -268,6 +268,16 @@ void test_a_pad_alone(const fs::path &root) {
   page.button(SDL_GAMEPAD_BUTTON_EAST);
   CHECK(page.view.poll().size() == 1);
 
+  // A port that has tried the system's window itself gets the list at once.
+  page.log.clear();
+  page.view.choose({.kind = DialogRequest::Kind::Folder}, "Where is the game?",
+                   setup_ui::View::Way::OwnList);
+  page.view.frame();
+  CHECK(std::ranges::find(page.log, "the system's window") == page.log.end());
+  CHECK(page.view.choosing());
+  page.button(SDL_GAMEPAD_BUTTON_NORTH);
+  CHECK(page.view.take_choice().has_value());
+
   // The stick goes on while it is held.
   page.choose({.kind = DialogRequest::Kind::Files, .start = root / "Saves"});
   const std::size_t before = page.log.size();

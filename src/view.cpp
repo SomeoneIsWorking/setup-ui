@@ -647,7 +647,7 @@ struct View::Impl {
     }
   }
 
-  void choose(DialogRequest request, std::string heading) {
+  void choose(DialogRequest request, std::string heading, View::Way way) {
     system_dialog.reset();
     own_chooser.reset();
     chosen.reset();
@@ -659,8 +659,21 @@ struct View::Impl {
     if (choice.window == nullptr) {
       choice.window = window;
     }
+    if (way == View::Way::OwnList) {
+      open_list();
+      return;
+    }
     log("the system's window");
     system_dialog.emplace(choice);
+  }
+
+  void open_list() {
+    own_chooser = std::make_unique<Chooser>(
+        *document, choice, choice_heading, session->config().chooser,
+        [this](const std::string &line) {
+          log(line);
+        },
+        pad_last);
   }
 
   void end_choice(std::vector<std::filesystem::path> paths) {
@@ -690,12 +703,7 @@ struct View::Impl {
       case SystemDialog::State::Failed:
         log("no window of the system's: " + answer.error);
         system_dialog.reset();
-        own_chooser = std::make_unique<Chooser>(
-            *document, choice, choice_heading, session->config().chooser,
-            [this](const std::string &line) {
-              log(line);
-            },
-            pad_last);
+        open_list();
         break;
       }
     }
@@ -1134,9 +1142,9 @@ bool View::take_data_place_request() {
   return std::exchange(impl_->data_asked, false);
 }
 
-void View::choose(DialogRequest request, std::string heading) {
+void View::choose(DialogRequest request, std::string heading, Way way) {
   if (impl_->running) {
-    impl_->choose(std::move(request), std::move(heading));
+    impl_->choose(std::move(request), std::move(heading), way);
   }
 }
 
